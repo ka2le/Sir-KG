@@ -10,7 +10,7 @@ class AppChecks:Instrumentation(){
  private var passed=0
  private var mode=""
  override fun onCreate(arguments:Bundle?){mode=arguments?.getString("mode")?:"";super.onCreate(arguments);start()}
- override fun onStart(){try{if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
+ override fun onStart(){try{if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
  private fun check(label:String,value:Boolean){require(value){label};passed++;sendStatus(0,Bundle().apply{putString("stream","PASS $label\n")})}
  private fun await(label:String,f:()->Boolean){val until=SystemClock.uptimeMillis()+15000;while(SystemClock.uptimeMillis()<until){if(f())return;SystemClock.sleep(120)};error("Timed out: $label")}
  private fun find(text:String):Node?{if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.clearCache();fun walk(n:Node?):Node?{if(n==null)return null;if(n.text?.toString()==text||n.contentDescription?.toString()==text)return n;for(i in 0 until n.childCount)walk(n.getChild(i))?.let{return it};return null};return walk(uiAutomation.rootInActiveWindow)}
@@ -34,5 +34,16 @@ class AppChecks:Instrumentation(){
   capture("04-restored")
  }
 
+ private fun cleanupChecks(){
+ val e=Exercise("cleanup","Bicep curl","Dumbbell");val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="9.5",reps="7",done=true),SetRow(weight="12",reps="5",done=true)));val old=Session(name="Last arms",started=10,exercises=listOf(o));val w=Workout(name="New arms")
+ Store(targetContext).change{Book(exercises=listOf(e),workouts=listOf(w),sessions=listOf(old))};targetContext.getSharedPreferences("view",0).edit().clear().commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()
+ val a=launch();tap("Edit");tap("+ Exercise");tap(e.name);tap(e.name)
+ check("Consecutive exercise additions keep the catalogue open",find("Done")!=null&&a.store.book.workouts.first().exercises.size==2)
+ val rows=a.store.book.workouts.first().exercises;check("Added occurrences inherit distinct last-session set values independently",rows.all{it.sets.map{r->r.weight}==listOf("9.5","12")&&!it.sets.any{r->r.done}}&&rows[0].sets[0].id!=rows[1].sets[0].id)
+ tap("Done");await("exercise rows"){find("Weight in kg")!=null};tap("+ Set");SystemClock.sleep(700)
+ check("Another set copies the row above",a.store.book.workouts.first().exercises.first().sets.last().let{it.weight=="12"&&it.reps=="5"});capture("cleanup-added-set-keyboard")
+ check("The appended set receives keyboard focus",run{fun focused(n:Node?):Boolean{if(n==null)return false;if(n.isEditable&&n.isFocused&&n.text?.toString()=="12")return true;return (0 until n.childCount).any{focused(n.getChild(it))}};focused(uiAutomation.rootInActiveWindow)})
+ shell("input keyevent 4");capture("cleanup-preparation")
+ }
  private fun compactChecks(){val e=Exercise("compact","Overhead dumbbell extension","Dumbbell");val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="0",reps="12"),SetRow(weight="18.5",reps="8")));val session=Session(name="Shoulders & arms",exercises=listOf(o));Store(targetContext).change{Book(exercises=listOf(e),sessions=listOf(session),activeId=session.id)};targetContext.getSharedPreferences("view",0).edit().clear().putString("screen","session").putString("selected",session.id).commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit();val a=launch();await("compact set"){find("Weight in kg")!=null};input("Weight in kg","0.5");SystemClock.sleep(1200);capture("compact-keyboard");shell("input keyevent 4");tap("Complete set 0.5 kg × 12");check("Compact inline set controls remain usable",a.store.book.sessions.last().exercises.first().sets.first().done);capture("compact-sets")}
 }

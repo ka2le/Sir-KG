@@ -1,6 +1,6 @@
 # Verification — 29 November 2026
 
-Independent implementation in this folder; parent/reference apps and real phone data were not modified. An independent cleanup stage follows this implementation.
+Independent implementation in this folder; parent/reference apps and real phone data were not modified. Independent cleanup is recorded below.
 
 ## Build and models
 
@@ -22,6 +22,18 @@ No physical phone installation or live account is involved. Full OS low-memory p
 
 ## Delivered artifact
 
-Optimized `dist/Training.apk` installed successfully on the isolated emulator and cold-launched with Status: ok (`verification/release-launch.txt`). The crash buffer was empty. APK signature verification passes; its certificate differs from Calendars (`verification/apk-signature.txt`). SHA-256: `27C42A9BB3E980BD3DE3609F108E127FCFB6A49447F2E8B4F023A0BD6D69DBD3`.
+Optimized `dist/Training.apk` installed successfully on the isolated emulator and cold-launched with Status: ok (`verification/release-launch.txt`). The crash buffer was empty. APK signature verification passes; its certificate differs from Calendars (`verification/apk-signature.txt`). SHA-256: `E905B80315B761E43FA7000D4C2D077B4B078D12C05C5DB1F04AADA47520B5A6`.
 
-Total planned checks: 6 model tests, 9 ordinary native checks and 1 compact check. The APK itself starts with the classic catalogue and no fabricated training history; fixture data lives only on the emulator.
+Implementation-stage checks: 6 model tests, 9 ordinary native checks and 1 compact check. The APK itself starts with the classic catalogue and no fabricated training history; fixture data lives only on the emulator.
+
+## Independent cleanup
+
+The final cleanup keeps the exercise catalogue open for consecutive additions, with Done returning to the workout. Each selection creates an independent occurrence. Adding a set still copies its predecessor and now reveals/focuses the new weight, retaining the numeric keyboard for immediate adjustment. Empty or incomplete set entry no longer repeats a completion warning while typing; attempting to check an invalid set reveals the local requirement.
+
+Per-exercise history now also supplies defaults when an exercise is added in preparation/live training or started in another workout. A matching occurrence in the same workout's previous session takes precedence, preserving distinct duplicate-occurrence values. The fallback uses the first matching occurrence in the latest session containing that exercise; added copies receive fresh set IDs and unchecked state. Exact-version Train again is unchanged.
+
+`verification/cleanup-build.log` records the final debug/optimized release build and all 7 model checks, including one focused cross-workout/addition inheritance check. `verification/cleanup-native.log` passes 4 focused interactions: consecutive catalogue additions, independent per-set history defaults, copied extra set values, and focus on the appended weight. `verification/cleanup-compact.log` passes the existing compact inline edit/check at 900 × 1800 / 420 dpi and 1.3× text. The changed ordinary workflow and keyboard/compact captures (`cleanup-*.png`) were rendered and inspected. Only isolated emulator fixture data was used. A fixture harness Back action was removed because the existing-workout editor had not opened the keyboard.
+
+Final `dist/Training.apk` matches the optimized release output, installed and cold-launched successfully (`verification/cleanup-release-launch.txt`); crash buffer empty. Signature verification passes (`verification/apk-signature.txt`), with the original Training certificate preserved. Final SHA-256: `E905B80315B761E43FA7000D4C2D077B4B078D12C05C5DB1F04AADA47520B5A6`.
+
+This was a bounded changed-flow pass; the earlier broad native suite was not repeated. Live-session additions share the model/chooser path checked here, but the final pass exercised consecutive additions in preparation. Physical phones, long background timing, exhaustive accessibility speech and process-kill scheduling remain unverified as described above.

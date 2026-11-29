@@ -21,11 +21,13 @@ data class Session(val id: String = id(), val templateId: String? = null, val na
 }
 data class Book(val exercises: List<Exercise> = classics(), val workouts: List<Workout> = emptyList(), val sessions: List<Session> = emptyList(), val activeId: String? = null, val rest: Boolean = true)
 fun classics(): List<Exercise> = listOf("Bench press|Barbell", "Squat|Barbell", "Deadlift|Barbell", "Overhead press|Barbell", "Row|Dumbbell", "Bicep curl|Dumbbell", "Skull crusher|Dumbbell", "Lateral raise|Dumbbell", "Pull-up|Body weight", "Push-up|Body weight", "Lunge|Dumbbell", "Plank|Body weight", "Leg press|Other", "Lat pulldown|Other").mapIndexed { i, s -> Exercise("classic-$i", s.substringBefore('|'), s.substringAfter('|')) }
+fun Book.lastSets(exerciseId: String): List<SetRow>? = sessions.sortedByDescending { it.started }.firstNotNullOfOrNull { s -> s.exercises.firstOrNull { it.exerciseId == exerciseId && it.sets.isNotEmpty() }?.sets }
+fun Book.newOccurrence(e: Exercise): Occurrence = Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment).let { o -> lastSets(e.id)?.let { sets -> o.copy(sets=sets.map { it.copy(id=id(),done=false,previous=it.summary()) }) } ?: o }
 fun Book.started(w: Workout, now: Long = System.currentTimeMillis()): Book {
     require(activeId == null) { "A workout is already running" }
     val previous = sessions.filter { it.templateId == w.id }.maxByOrNull { it.started }
     val s = Session(templateId = w.id, name = w.name, started = now, exercises = w.exercises.map { o ->
-        val earlier = previous?.exercises?.firstOrNull { it.id == o.id }?.sets
+        val earlier = previous?.exercises?.firstOrNull { it.id == o.id }?.sets ?: lastSets(o.exerciseId)
         val source = earlier ?: o.sets
         o.copy(sets = source.map { it.copy(id = id(), done = false, previous = if(earlier != null) it.summary() else "") })
     })

@@ -1,0 +1,7 @@
+Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=dev.kalle.training/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.kalle.training/.MainActivity
+TotalTime: 1731
+WaitTime: 1735
+Complete
