@@ -1,0 +1,12 @@
+PASS Tapping a workout immediately starts it
+PASS Different sets supply different PBs
+PASS Unchecking keeps the saved rest timestamp
+PASS Inline decimal edits persist
+PASS Another set copies the preceding row independently
+PASS Ending preserves a partial session
+PASS Train again keeps the exact session version
+PASS Starting another workout asks about current progress
+PASS Activity recreation restores the running workout
+
+9 native checks passed.
+

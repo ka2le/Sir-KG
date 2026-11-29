@@ -1,0 +1,12 @@
+PASS Tapping a workout immediately starts it
+PASS Different sets supply different PBs
+PASS Unchecking keeps the saved rest timestamp
+PASS Inline decimal edits persist
+PASS Another set copies its preceding occurrence row
+PASS Ending preserves a partial session
+java.lang.IllegalStateException: Timed out: Train again
+	at dev.kalle.training.AppChecks.await(AppChecks.kt:14)
+	at dev.kalle.training.AppChecks.checks(AppChecks.kt:30)
+	at dev.kalle.training.AppChecks.onStart(AppChecks.kt:12)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2637)
+

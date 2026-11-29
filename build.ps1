@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     if (-not $env:JAVA_HOME) {
-        $candidates = @('C:/Program Files/Android/Android Studio/jbr', 'E:/Codex/BedtimePlayer/.tools/jdk/jdk-21.0.12.1+1')
+        $candidates = @('E:/Codex/BedtimePlayer/.tools/jdk/jdk-21.0.12.1+1', 'C:/Program Files/Android/Android Studio/jbr')
         $env:JAVA_HOME = $candidates | Where-Object { Test-Path -LiteralPath "$_/bin/java.exe" } | Select-Object -First 1
     }
     if (-not $env:JAVA_HOME) { throw 'Set JAVA_HOME to JDK 17 or 21.' }
@@ -20,3 +20,4 @@ try {
     $apk = if ($SkipChecks) { 'app/build/outputs/apk/debug/app-debug.apk' } else { 'app/build/outputs/apk/release/app-release.apk' }
     Copy-Item -LiteralPath $apk -Destination 'dist/Training.apk'
 } finally { Pop-Location }
+

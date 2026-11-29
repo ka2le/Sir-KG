@@ -1,0 +1,7 @@
+java.lang.IllegalStateException: Timed out: Start Upper
+	at dev.kalle.training.AppChecks.await(AppChecks.kt:14)
+	at dev.kalle.training.AppChecks.tap(AppChecks.kt:16)
+	at dev.kalle.training.AppChecks.checks(AppChecks.kt:24)
+	at dev.kalle.training.AppChecks.onStart(AppChecks.kt:12)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2637)
+

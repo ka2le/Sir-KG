@@ -1,0 +1,13 @@
+package dev.kalle.training
+import org.junit.Test
+import org.junit.Assert.*
+class ModelChecks {
+    private val e=Exercise(name="Curl")
+    private val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="8",reps="35",done=true),SetRow(weight="18",reps="4",done=true)))
+    @Test fun independentRecordsAndTies(){val s=Session(name="A",exercises=listOf(o));val b=Book(sessions=listOf(s));assertEquals("18",b.bests(e.id).heaviest!!.set.weight);assertEquals("8",b.bests(e.id).volume!!.set.weight);val edited=s.copy(exercises=listOf(o.copy(sets=o.sets+SetRow(weight="18",reps="5",done=true))));assertEquals("5",b.session(edited).bests(e.id).heaviest!!.set.reps);assertEquals(20.0,SetRow(weight="20",reps="1").estimate(),0.001)}
+    @Test fun defaultValuesKeepOccurrenceAndSetDifferences(){val o2=o.copy(id=id(),sets=listOf(SetRow(weight="3",reps="12")));val w=Workout(name="Workout",exercises=listOf(o,o2));val b=Book(workouts=listOf(w)).started(w,10);assertNotEquals(b.sessions[0].exercises[0].id,b.sessions[0].exercises[1].id);val s=b.sessions[0].copy(exercises=listOf(o.copy(sets=listOf(SetRow(weight="9.5",reps="5"),SetRow(weight="10",reps="3"))),o2));val next=b.session(s).ended().started(w,20).sessions.last();assertEquals(listOf("9.5","10"),next.exercises[0].sets.map{it.weight});assertEquals("3",next.exercises[1].sets[0].weight);assertTrue(next.exercises.all{it.sets.none{it.done}})}
+    @Test fun snapshotsTrainAgainAndExtraSet(){val s=Session(name="Old",exercises=listOf(o));val b=Book(sessions=listOf(s)).again(s);assertEquals(s.exercises.map{it.name},b.sessions.last().exercises.map{it.name});assertEquals("4",o.addSet().sets.last().reps);assertNotEquals(o.sets.last().id,o.addSet().sets.last().id);assertFalse(o.addSet().sets.last().done)}
+    @Test fun invalidAndUncheckedExcludedAndEditsRecalculate(){val s=Session(name="A",exercises=listOf(o.copy(sets=listOf(SetRow(weight="100",reps="3",done=false),SetRow(weight="-1",reps="2",done=true),SetRow(weight="0",reps="5",done=true)))));assertEquals(1,Book(sessions=listOf(s)).records(e.id).size);assertEquals("0",Book(sessions=listOf(s)).bests(e.id).heaviest!!.set.weight)}
+    @Test fun roundTripDraftsAndTimestamps(){val s=Session(name="",exercises=listOf(o.copy(sets=listOf(SetRow(weight="1,",reps="",previous="8 kg × 3")))),lastCompleted=20);val b=Book(exercises=listOf(e),sessions=listOf(s),activeId=s.id);assertEquals(b,Codec.decode(Codec.encode(b)))}
+    @Test(expected=IllegalArgumentException::class) fun neverReplaceActive(){val w=Workout(name="A",exercises=listOf(o));Book().started(w).started(w)}
+}
