@@ -1,0 +1,10 @@
+PASS Numbers visibly follow the first part of an upward drag
+PASS The next value arrives centred before a full row of travel
+PASS Continued finger travel holds the arrived value centred
+PASS The next row of finger travel visibly starts leaving the held value
+PASS Release settles onto a centred value and persists it
+PASS A downward drag also starts with visible motion
+PASS Short downward movement settles back without drifting
+
+7 native checks passed.
+

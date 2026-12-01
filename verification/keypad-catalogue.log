@@ -1,0 +1,14 @@
+PASS Tapping a selected exercise again deselects it
+PASS Reselecting restores one exercise with the same draft
+PASS Selected exercise inherits its last-session set values
+PASS Another set copies the row above
+PASS The appended set opens the weight tape
+PASS Tapping last time's 9.5kg×7 puts it back in the set
+PASS A new exercise without history starts empty
+PASS Empty sets underneath take the edited value
+PASS Replace swaps the exercise in place
+PASS Exercises group by body part
+PASS Manual order offers drag handles
+
+11 native checks passed.
+

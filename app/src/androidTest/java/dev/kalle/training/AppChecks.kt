@@ -10,40 +10,178 @@ class AppChecks:Instrumentation(){
  private var passed=0
  private var mode=""
  override fun onCreate(arguments:Bundle?){mode=arguments?.getString("mode")?:"";super.onCreate(arguments);start()}
- override fun onStart(){try{if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
+ override fun onStart(){try{if(mode=="tape")tapeChecks()else if(mode=="keypad")keypadChecks()else if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
  private fun check(label:String,value:Boolean){require(value){label};passed++;sendStatus(0,Bundle().apply{putString("stream","PASS $label\n")})}
  private fun await(label:String,f:()->Boolean){val until=SystemClock.uptimeMillis()+15000;while(SystemClock.uptimeMillis()<until){if(f())return;SystemClock.sleep(120)};error("Timed out: $label")}
- private fun find(text:String):Node?{if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.clearCache();fun walk(n:Node?):Node?{if(n==null)return null;if(n.text?.toString()==text||n.contentDescription?.toString()==text)return n;for(i in 0 until n.childCount)walk(n.getChild(i))?.let{return it};return null};return walk(uiAutomation.rootInActiveWindow)}
- private fun tap(text:String){await(text){find(text)!=null};var n=find(text);while(n!=null&&!n.isClickable)n=n.parent;require(n?.performAction(Node.ACTION_CLICK)==true){"Cannot tap $text"};waitForIdleSync();SystemClock.sleep(200)}
+ private fun root():Node?{if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.clearCache();return uiAutomation.rootInActiveWindow}
+ private fun walk(n:Node?,match:(Node)->Boolean):Node?{if(n==null)return null;if(match(n))return n;for(i in 0 until n.childCount)walk(n.getChild(i),match)?.let{return it};return null}
+ private fun find(text:String)=walk(root()){it.text?.toString()==text||it.contentDescription?.toString()==text}
+ private fun findPrefix(text:String)=walk(root()){it.text?.toString()?.startsWith(text)==true||it.contentDescription?.toString()?.startsWith(text)==true}
+ private fun tap(text:String){await(text){find(text)!=null};var n=find(text);while(n!=null&&!n.isClickable)n=n.parent;require(n?.performAction(Node.ACTION_CLICK)==true){"Cannot tap $text"};waitForIdleSync();SystemClock.sleep(250)}
+ /** Runs a custom accessibility action (the ruler's Increase, a card's Move down) by its label. */
+ private fun act(actionLabel:String,on:String?=null){
+  await(actionLabel){walk(root()){n->(on==null||n.contentDescription?.toString()==on)&&n.actionList.any{it.label?.toString()==actionLabel}}!=null}
+  val n=walk(root()){n->(on==null||n.contentDescription?.toString()==on)&&n.actionList.any{it.label?.toString()==actionLabel}}!!
+  require(n.performAction(n.actionList.first{it.label?.toString()==actionLabel}.id)){"Cannot $actionLabel"};waitForIdleSync();SystemClock.sleep(350)
+ }
  private fun shell(s:String){uiAutomation.executeShellCommand(s).use{android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()}}
- private fun input(label:String,value:String){tap(label);var n=find(label);while(n!=null&&!n.isEditable)n=n.parent;require(n?.performAction(Node.ACTION_SET_TEXT,Bundle().apply{putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)})==true);waitForIdleSync();SystemClock.sleep(200)}
+ private fun swipeUp(){val m=targetContext.resources.displayMetrics;val x=m.widthPixels/2;shell("input swipe $x ${m.heightPixels*7/10} $x ${m.heightPixels*3/10} 400");SystemClock.sleep(300)}
+ private fun swipeDown(){val m=targetContext.resources.displayMetrics;val x=m.widthPixels/2;shell("input swipe $x ${m.heightPixels*3/10} $x ${m.heightPixels*7/10} 400");SystemClock.sleep(300)}
+ private fun reveal(text:String){repeat(8){if(find(text)!=null)return;swipeUp()};await(text){find(text)!=null}}
+ /** Closes the value tape (or any popup) the way a person would: Back, same as tapping outside. */
+ private fun back(){shell("input keyevent 4");SystemClock.sleep(400)}
+ /** Swipes a set row sideways from right to left, past the delete threshold. */
+ private fun swipeAway(label:String){await(label){find(label)!=null};val r=android.graphics.Rect();find(label)!!.getBoundsInScreen(r);val m=targetContext.resources.displayMetrics;shell("input swipe ${m.widthPixels*9/10} ${r.centerY()} ${m.widthPixels/12} ${r.centerY()} 350");SystemClock.sleep(800)}
  private fun capture(name:String){SystemClock.sleep(300);uiAutomation.takeScreenshot()?.let{b->val dir=File(targetContext.filesDir,"checks").apply{mkdirs()};File(dir,"$name.png").outputStream().use{b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};b.recycle()}}
  private fun launch():MainActivity{shell("cmd statusbar collapse");return startActivitySync(Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity}
+ private fun fresh(book:Book){Store(targetContext).change{book};targetContext.getSharedPreferences("view",0).edit().clear().commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()}
+
  private fun checks(){
   val e=Exercise("curl","Bicep curl","Dumbbell");val a=Occurrence("one",e.id,e.name,e.equipment,listOf(SetRow("first","8","35"),SetRow("second","18","4")));val b=Occurrence("two",e.id,e.name,e.equipment,listOf(SetRow("third","5","8")));val w=Workout("upper","Upper",listOf(a,b))
-  Store(targetContext).change{Book(exercises=listOf(e)+classics().filterNot{it.name==e.name},workouts=listOf(w))};targetContext.getSharedPreferences("view",0).edit().clear().commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()
+  fresh(Book(exercises=listOf(e)+classics().filterNot{it.name==e.name},workouts=listOf(w)))
   var activity=launch();tap("Start Upper");await("active session"){activity.store.book.activeId!=null};check("Tapping a workout immediately starts it",activity.store.book.sessions.size==1)
-  tap("Complete set 8 kg × 35");tap("Complete set 18 kg × 4");check("Different sets supply different PBs",activity.store.book.bests(e.id).heaviest!!.set.weight=="18"&&activity.store.book.bests(e.id).volume!!.set.weight=="8")
-  val rest=activity.store.book.sessions.last().lastCompleted;tap("Complete set 8 kg × 35");check("Unchecking keeps the saved rest timestamp",activity.store.book.sessions.last().lastCompleted==rest);tap("Complete set 8 kg × 35");capture("01-active-sets")
-  input("Weight in kg","9.5");capture("02-inline-keyboard");shell("input keyevent 4");check("Inline decimal edits persist",Store(targetContext).book.sessions.last().exercises.first().sets.first().weight=="9.5")
-  shell("input swipe 220 650 220 250 400");SystemClock.sleep(300);tap("+ Set");check("Another set copies the preceding row independently",activity.store.book.sessions.last().exercises.sumOf{it.sets.size}==4 && activity.store.book.sessions.last().exercises.any{o->o.sets.indices.any{i->i>0&&o.sets[i].id !in setOf("first","second","third")&&o.sets[i].weight==o.sets[i-1].weight&&o.sets[i].reps==o.sets[i-1].reps}})
-  shell("input swipe 220 700 220 250 400");SystemClock.sleep(200);tap("End & keep partial");check("Ending preserves a partial session",activity.store.book.activeId==null&&!activity.store.book.sessions.last().complete)
-  tap("Upper");repeat(4){shell("input swipe 850 800 850 2100 400");SystemClock.sleep(150)};await("Train again"){find("Train again")!=null};capture("03-history");tap("Train again");check("Train again keeps the exact session version",activity.store.book.sessions.last().exercises.map{it.sets.map{r->r.weight}}==activity.store.book.sessions.first().exercises.map{it.sets.map{r->r.weight}})
-  shell("input keyevent 4");tap("Workouts");tap("Start Upper");await("active guard"){find("Keep partial & start")!=null};check("Starting another workout asks about current progress",activity.store.book.sessions.size==2);tap("Continue current")
-  val active=activity.store.book.activeId;runOnMainSync{activity.finish()};waitForIdleSync();activity=launch();await("Restored training screen"){find("Training")!=null};check("Activity recreation restores the running workout",activity.store.book.activeId==active&&find("Training")!=null)
+  tap("Complete set 8 kg, 35 reps");tap("Complete set 18 kg, 4 reps");check("Different sets supply different PBs",activity.store.book.bests(e.id).heaviest!!.set.weight=="18"&&activity.store.book.bests(e.id).volume!!.set.weight=="8")
+  check("Record-holding sets carry the medal",find("Personal best")!=null)
+  val rest=activity.store.book.sessions.last().lastCompleted;tap("Complete set 8 kg, 35 reps");check("Unchecking keeps the saved rest timestamp",activity.store.book.sessions.last().lastCompleted==rest);tap("Complete set 8 kg, 35 reps");capture("01-active-sets")
+  tap("Weight, set 1: 8 kg");await("weight tape"){find("Weight in kg")!=null};repeat(3){act("Increase","Weight in kg")};capture("02-weight-tape")
+  check("The tape steps in half kilos and updates the set in place",activity.store.book.sessions.last().exercises.first().sets.first().weight=="9.5")
+  SystemClock.sleep(800);check("Slid values are saved",Store(targetContext).book.sessions.last().exercises.first().sets.first().weight=="9.5")
+  back();check("Back (like tapping outside) closes the tape and keeps the value",find("Weight in kg")==null&&find("Weight, set 1: 9.5 kg")!=null)
+  reveal("Add a set to Bicep curl");tap("Add a set to Bicep curl");check("Another set copies the preceding row independently",activity.store.book.sessions.last().exercises.sumOf{it.sets.size}==4&&activity.store.book.sessions.last().exercises.any{o->o.sets.indices.any{i->i>0&&o.sets[i].id !in setOf("first","second","third")&&o.sets[i].weight==o.sets[i-1].weight&&o.sets[i].reps==o.sets[i-1].reps}})
+  check("The added set opens its weight on the tape",find("Weight in kg")!=null);back()
+  val sets=activity.store.book.sessions.last().exercises.sumOf{it.sets.size};val label=walk(root()){it.contentDescription?.toString()?.startsWith("Reps, set 3:")==true}!!.contentDescription.toString()
+  swipeAway(label);check("Swiping a set row far enough deletes it, with Undo",activity.store.book.sessions.last().exercises.sumOf{it.sets.size}==sets-1&&find("Undo")!=null)
+  tap("Undo");check("Undo brings the swiped set back",activity.store.book.sessions.last().exercises.sumOf{it.sets.size}==sets)
+  tap("Bicep curl settings");tap("Superset with…");await("link toggles"){findPrefix("Superset Bicep curl with")!=null};tap("Superset Bicep curl with Bicep curl")
+  check("Linking two exercises makes a superset tagged A1 and A2",activity.store.book.sessions.last().exercises.map{it.group}.distinct().size==1&&activity.store.book.sessions.last().exercises.first().group!=null&&find("A1")!=null&&find("A2")!=null)
+  capture("05-superset");tap("Done")
+  val order=activity.store.book.sessions.last().exercises.map{it.id};act("Move Bicep curl down");check("Exercise cards reorder (accessible Move down; the same as hold and drag)",activity.store.book.sessions.last().exercises.map{it.id}==order.reversed())
+  reveal("End & keep partial");tap("End & keep partial");check("Ending preserves a partial session",activity.store.book.activeId==null&&!activity.store.book.sessions.last().complete)
+  check("History opens with six weeks of plate stacks and score cards",find("Last 6 weeks")!=null&&findPrefix("Week of")!=null);capture("03-history")
+  tap("Upper");reveal("Train again");tap("Train again");check("Train again keeps the exact session version",activity.store.book.sessions.last().exercises.map{it.sets.map{r->r.weight}}==activity.store.book.sessions.first().exercises.map{it.sets.map{r->r.weight}})
+  shell("input keyevent 4");tap("Workouts");await("continue banner"){findPrefix("Continue Upper")!=null};check("A running workout shows as Continue above the tabs",findPrefix("Continue Upper")!=null);tap("Start Upper");await("active guard"){find("Keep partial & start")!=null};check("Starting another workout asks about current progress",activity.store.book.sessions.size==2);tap("Continue current")
+  val active=activity.store.book.activeId;runOnMainSync{activity.finish()};waitForIdleSync();activity=launch();await("Restored training screen"){findPrefix("Complete set")!=null};check("Activity recreation restores the running workout",activity.store.book.activeId==active)
   capture("04-restored")
+  reveal("Cancel session");tap("Cancel session");check("Cancel session removes the running session, with Undo",activity.store.book.activeId==null&&find("Undo")!=null)
+ }
+
+ private fun tapeChecks(){
+  val e=Exercise("motion","Lateral raise","Dumbbell")
+  val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=List(3){SetRow(weight="10",reps="10",manualWeight=false,manualReps=false)})
+  val w=Workout(name="Tape motion",exercises=listOf(o))
+  fresh(Book(exercises=listOf(e),workouts=listOf(w)))
+  val a=launch();tap("Edit Tape motion");tap("Reps, set 1: 10")
+  await("tape popup"){find("Repetitions")!=null&&find("10")!=null}
+  val bounds=android.graphics.Rect();find("Repetitions")!!.getBoundsInScreen(bounds)
+  val step=bounds.height()/5f
+  val slop=android.view.ViewConfiguration.get(targetContext).scaledTouchSlop.toFloat()
+  fun centre(label:String):Int{await(label){find(label)!=null};val r=android.graphics.Rect();find(label)!!.getBoundsInScreen(r);return r.centerY()}
+  val baseline=centre("10")
+  var down=SystemClock.uptimeMillis()
+  val x=bounds.centerX().toFloat();val y=bounds.centerY()+step
+  fun touch(action:Int,at:Float){
+   val event=android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,at,0)
+   require(uiAutomation.injectInputEvent(event,true));event.recycle();waitForIdleSync();SystemClock.sleep(80)
+  }
+  touch(android.view.MotionEvent.ACTION_DOWN,y)
+  touch(android.view.MotionEvent.ACTION_MOVE,y-slop-step*.2f)
+  check("Numbers visibly follow the first part of an upward drag",centre("10")<baseline-5)
+  capture("tape-departing")
+  touch(android.view.MotionEvent.ACTION_MOVE,y-slop-step*.8f)
+  val arrived=centre("11")
+  check("The next value arrives centred before a full row of travel",kotlin.math.abs(arrived-baseline)<=3)
+  touch(android.view.MotionEvent.ACTION_MOVE,y-slop-step*.95f)
+  check("Continued finger travel holds the arrived value centred",kotlin.math.abs(centre("11")-arrived)<=2)
+  capture("tape-dwell")
+  touch(android.view.MotionEvent.ACTION_MOVE,y-slop-step*1.15f)
+  check("The next row of finger travel visibly starts leaving the held value",centre("11")<arrived-5)
+  capture("tape-leaving-dwell")
+  touch(android.view.MotionEvent.ACTION_UP,y-slop-step*1.15f);SystemClock.sleep(200)
+  check("Release settles onto a centred value and persists it",kotlin.math.abs(centre("11")-baseline)<=3&&a.store.book.workouts.first().exercises.first().sets.all{it.reps=="11"})
+  capture("tape-released")
+  down=SystemClock.uptimeMillis()
+  touch(android.view.MotionEvent.ACTION_DOWN,y)
+  touch(android.view.MotionEvent.ACTION_MOVE,y+slop+step*.2f)
+  check("A downward drag also starts with visible motion",centre("11")>baseline+5)
+  touch(android.view.MotionEvent.ACTION_UP,y+slop+step*.2f);SystemClock.sleep(200)
+  check("Short downward movement settles back without drifting",kotlin.math.abs(centre("11")-baseline)<=3)
+  back()
+ }
+
+ private fun keypadChecks(){
+  val e=Exercise("keypad","Lateral raise","Dumbbell")
+  val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=List(3){SetRow(weight="24",reps="10",manualWeight=false,manualReps=false)})
+  val w=Workout(name="Keypad check",exercises=listOf(o))
+  fresh(Book(exercises=listOf(e),workouts=listOf(w)))
+  val a=launch();tap("Edit Keypad check")
+  check("Direct scroll vibration permission is granted",targetContext.checkSelfPermission(android.Manifest.permission.VIBRATE)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+  val settingBounds=android.graphics.Rect();find("Lateral raise settings")!!.getBoundsInScreen(settingBounds)
+  val repsBounds=android.graphics.Rect();find("Reps, set 1: 10")!!.getBoundsInScreen(repsBounds)
+  check("Preparation settings stay at the card's top-right",settingBounds.right>=repsBounds.right-4&&settingBounds.bottom<=repsBounds.top)
+  fun rows()=a.store.book.workouts.first().exercises.first().sets
+  tap("Weight, set 1: 24 kg");tap("Backspace");tap("Digit 8")
+  check("Backspace continues from 24, then 8 makes 28",rows().map{it.weight}==listOf("28","28","28"))
+  check("Only the edited value is marked manual",rows().first().manualWeight&&rows().drop(1).none{it.touched})
+  back();tap("Weight, set 1: 28 kg");tap("Digit 8")
+  check("A first digit replaces the selected value",rows().all{it.weight=="8"})
+  tap("Decimal comma");tap("Digit 5")
+  check("Comma continues the typed number",rows().all{it.weight=="8,5"})
+  capture("keypad-weight");back();tap("Weight, set 1: 8,5 kg");tap("Decimal comma");tap("Digit 2")
+  check("Comma as the first key continues an existing decimal",rows().first().weight=="8,52")
+  act("Increase","Weight in kg");tap("Digit 3")
+  check("A digit after scrolling replaces the scrolled value",rows().all{it.weight=="3"})
+  // Use an actual finger gesture; release must leave one value centred in its window.
+  val bounds=android.graphics.Rect();find("Weight in kg")!!.getBoundsInScreen(bounds)
+  shell("input swipe ${bounds.centerX()} ${bounds.centerY()+50} ${bounds.centerX()} ${bounds.centerY()-50} 300");SystemClock.sleep(350)
+  val slid=rows().first().weight;SystemClock.sleep(400)
+  check("Dragging selects discrete steps and stops changing on release",slid!="3"&&slid==rows().first().weight)
+  back();tap("Weight, set 2: $slid kg");tap("Digit 1");tap("Digit 2");back()
+  check("Editing row two updates the untouched third row",rows().map{it.weight}==listOf(slid,"12","12"))
+  tap("Reps, set 1: 10")
+  check("Reps keypad has digits and Backspace without a decimal key",find("Decimal comma")==null&&find("Digit 0")!=null&&find("Backspace")!=null)
+  shell("input keyevent 55");shell("input keyevent 56");tap("Digit 6")
+  check("Reps ignore hardware decimal keys and keep first-digit replacement",rows().first().reps=="6")
+  capture("keypad-reps");back()
+  check("A manual weight also protects that row's reps from above",rows().map{it.reps}==listOf("6","10","10"))
+  tap("Weight, set 1: $slid kg");tap("Digit 4");back()
+  check("Later edits above stop at a manual row",rows().map{it.weight}==listOf("4","12","12"))
+  SystemClock.sleep(900);check("Manual flags and automatic real values survive disk reload",Store(targetContext).book.workouts.first().exercises.first().sets==rows())
+  reveal("Start workout");tap("Start workout");await("new workout"){a.store.book.activeId!=null}
+  check("Starting a workout resets values to prefilled",a.store.book.sessions.last().exercises.first().sets.none{it.touched})
+  tap("Weight, set 1: 4 kg");tap("Digit 7");back()
+  check("Fresh-session defaults below follow the first edited row",a.store.book.sessions.last().exercises.first().sets.all{it.weight=="7"})
+  capture("keypad-live")
  }
 
  private fun cleanupChecks(){
- val e=Exercise("cleanup","Bicep curl","Dumbbell");val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="9.5",reps="7",done=true),SetRow(weight="12",reps="5",done=true)));val old=Session(name="Last arms",started=10,exercises=listOf(o));val w=Workout(name="New arms")
- Store(targetContext).change{Book(exercises=listOf(e),workouts=listOf(w),sessions=listOf(old))};targetContext.getSharedPreferences("view",0).edit().clear().commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()
- val a=launch();tap("Edit");tap("+ Exercise");tap(e.name);tap(e.name)
- check("Consecutive exercise additions keep the catalogue open",find("Done")!=null&&a.store.book.workouts.first().exercises.size==2)
- val rows=a.store.book.workouts.first().exercises;check("Added occurrences inherit distinct last-session set values independently",rows.all{it.sets.map{r->r.weight}==listOf("9.5","12")&&!it.sets.any{r->r.done}}&&rows[0].sets[0].id!=rows[1].sets[0].id)
- tap("Done");await("exercise rows"){find("Weight in kg")!=null};tap("+ Set");SystemClock.sleep(700)
- check("Another set copies the row above",a.store.book.workouts.first().exercises.first().sets.last().let{it.weight=="12"&&it.reps=="5"});capture("cleanup-added-set-keyboard")
- check("The appended set receives keyboard focus",run{fun focused(n:Node?):Boolean{if(n==null)return false;if(n.isEditable&&n.isFocused&&n.text?.toString()=="12")return true;return (0 until n.childCount).any{focused(n.getChild(it))}};focused(uiAutomation.rootInActiveWindow)})
- shell("input keyevent 4");capture("cleanup-preparation")
+  val e=Exercise("cleanup","Bicep curl","Dumbbell");val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="9.5",reps="7",done=true),SetRow(weight="12",reps="5",done=true)));val old=Session(name="Last arms",started=10,exercises=listOf(o));val w=Workout(name="New arms")
+  fresh(Book(exercises=listOf(e)+classics().filterNot{it.name==e.name},workouts=listOf(w),sessions=listOf(old)))
+  val a=launch();tap("Edit New arms");tap("Add exercise");tap(e.name)
+  val original=a.store.book.workouts.first().exercises.single()
+  tap(e.name)
+  check("Tapping a selected exercise again deselects it",find("Done")!=null&&a.store.book.workouts.first().exercises.isEmpty())
+  tap(e.name)
+  check("Reselecting restores one exercise with the same draft",a.store.book.workouts.first().exercises==listOf(original))
+  val rows=a.store.book.workouts.first().exercises;check("Selected exercise inherits its last-session set values",rows.single().sets.map{it.weight}==listOf("9.5","12")&&rows.single().sets.none{it.done})
+  capture("keypad-catalogue")
+  tap("Squat");tap("Done");await("exercise rows"){findPrefix("Weight, set 1")!=null}
+  tap("Add a set to Bicep curl");SystemClock.sleep(500)
+  check("Another set copies the row above",a.store.book.workouts.first().exercises.first().sets.last().let{it.weight=="12"&&it.reps=="5"});check("The appended set opens the weight tape",find("Weight in kg")!=null);capture("cleanup-added-set-tape");back()
+  tap("Weight, set 1: 9.5 kg");act("Increase","Weight in kg");back();tap("Last time 9.5 kg, 7 reps")
+  check("Tapping last time's 9.5kg×7 puts it back in the set",a.store.book.workouts.first().exercises.first().sets.first().let{it.weight=="9.5"&&it.reps=="7"})
+  reveal("Squat settings");val squat=a.store.book.workouts.first().exercises.last()
+  check("A new exercise without history starts empty",squat.sets.all{it.weight.isEmpty()&&it.reps.isEmpty()})
+  reveal("Reps, set 1: empty");tap("Reps, set 1: empty");act("Increase","Repetitions")
+  check("Empty sets underneath take the edited value",a.store.book.workouts.first().exercises.last().sets.map{it.reps}==listOf("9","9","9"));capture("cleanup-inherited-reps");back()
+  tap("Squat settings");tap("Replace exercise");await("replace chooser"){find("Replace Squat")!=null};tap("Deadlift")
+  check("Replace swaps the exercise in place",a.store.book.workouts.first().exercises.map{it.name}==listOf("Bicep curl","Deadlift"));capture("cleanup-preparation")
+  shell("input keyevent 4");tap("Exercises");tap("Body part");repeat(3){swipeDown()};await("body part groups"){find("Chest")!=null};check("Exercises group by body part",find("Chest")!=null&&find("Back")!=null);capture("cleanup-exercises-by-part")
+  tap("A–Z");tap("Manual");check("Manual order offers drag handles",find("Hold to drag")!=null)
  }
- private fun compactChecks(){val e=Exercise("compact","Overhead dumbbell extension","Dumbbell");val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="0",reps="12"),SetRow(weight="18.5",reps="8")));val session=Session(name="Shoulders & arms",exercises=listOf(o));Store(targetContext).change{Book(exercises=listOf(e),sessions=listOf(session),activeId=session.id)};targetContext.getSharedPreferences("view",0).edit().clear().putString("screen","session").putString("selected",session.id).commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit();val a=launch();await("compact set"){find("Weight in kg")!=null};input("Weight in kg","0.5");SystemClock.sleep(1200);capture("compact-keyboard");shell("input keyevent 4");tap("Complete set 0.5 kg × 12");check("Compact inline set controls remain usable",a.store.book.sessions.last().exercises.first().sets.first().done);capture("compact-sets")}
+ private fun compactChecks(){
+  val e=Exercise("compact","Overhead dumbbell extension","Dumbbell");val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="0",reps="12"),SetRow(weight="18.5",reps="8")));val session=Session(name="Shoulders & arms",exercises=listOf(o))
+  Store(targetContext).change{Book(exercises=listOf(e),sessions=listOf(session),activeId=session.id)};targetContext.getSharedPreferences("view",0).edit().clear().putString("screen","session").putString("selected",session.id).commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()
+  val a=launch();await("compact set"){find("Weight, set 1: 0 kg")!=null};tap("Weight, set 1: 0 kg");act("Increase","Weight in kg");shell("input keyevent 67");tap("Digit 5");SystemClock.sleep(600);capture("compact-tape");back()
+  tap("Complete set 0.5 kg, 12 reps");check("Compact ruler and set controls remain usable",a.store.book.sessions.last().exercises.first().sets.first().let{it.done&&it.weight=="0.5"});capture("compact-sets")
+ }
 }

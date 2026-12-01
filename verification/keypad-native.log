@@ -1,0 +1,17 @@
+PASS Preparation settings stay at the card's top-right
+PASS Backspace continues from 24, then 8 makes 28
+PASS Only the edited value is marked manual
+PASS A first digit replaces the selected value
+PASS Comma continues the typed number
+PASS Comma as the first key continues an existing decimal
+PASS A digit after scrolling replaces the scrolled value
+PASS Dragging selects discrete steps and stops changing on release
+PASS Editing row two updates the untouched third row
+PASS A manual weight also protects that row's reps from above
+PASS Later edits above stop at a manual row
+PASS Manual flags and automatic real values survive disk reload
+PASS Starting a workout resets values to prefilled
+PASS Fresh-session defaults below follow the first edited row
+
+14 native checks passed.
+

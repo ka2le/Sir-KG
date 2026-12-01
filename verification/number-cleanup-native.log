@@ -1,0 +1,17 @@
+PASS Tapping a workout immediately starts it
+PASS Different sets supply different PBs
+PASS Record-holding sets carry the medal
+PASS Unchecking keeps the saved rest timestamp
+PASS The ruler steps in half kilos and updates the set in place
+PASS Slid values are saved
+PASS Done closes the ruler
+PASS Another set copies the preceding row independently
+PASS The added set opens its weight on the ruler
+PASS Exercise cards reorder (accessible Move down; the same as hold and drag)
+PASS Ending preserves a partial session
+PASS Train again keeps the exact session version
+PASS Starting another workout asks about current progress
+PASS Activity recreation restores the running workout
+
+14 native checks passed.
+

@@ -1,0 +1,7 @@
+Starting: Intent { cmp=dev.kalle.training/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.kalle.training/.MainActivity
+TotalTime: 2587
+WaitTime: 2591
+Complete

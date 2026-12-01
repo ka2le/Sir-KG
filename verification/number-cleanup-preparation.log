@@ -1,0 +1,10 @@
+PASS Consecutive exercise additions keep the catalogue open and count each pick
+PASS Added occurrences inherit distinct last-session set values independently
+PASS Another set copies the row above
+PASS The appended set opens the weight ruler
+PASS A new exercise without history starts empty
+PASS Empty sets underneath take the edited value
+PASS Replace swaps the exercise in place
+
+7 native checks passed.
+

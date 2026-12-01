@@ -1,0 +1,7 @@
+java.lang.IllegalStateException: Timed out: Edit Keypad check
+	at dev.kalle.training.AppChecks.await(AppChecks.kt:15)
+	at dev.kalle.training.AppChecks.tap(AppChecks.kt:20)
+	at dev.kalle.training.AppChecks.keypadChecks(AppChecks.kt:73)
+	at dev.kalle.training.AppChecks.onStart(AppChecks.kt:13)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2637)
+
