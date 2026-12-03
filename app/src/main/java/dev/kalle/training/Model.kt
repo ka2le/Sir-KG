@@ -118,6 +118,11 @@ fun Book.weekly(now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.sy
     return (weeks - 1 downTo 0).map { back -> monday.minusWeeks(back.toLong()).let { start -> start to days.count { !it.isBefore(start) && it.isBefore(start.plusWeeks(1)) } } }
 }
 
+/** Session starts in this local Monday–Sunday period, including active and partial sessions. */
+fun Book.sessionsInWeek(monday: LocalDate?, zone: ZoneId = ZoneId.systemDefault()): List<Session> = sessions.filter { s ->
+    monday == null || Instant.ofEpochMilli(s.started).atZone(zone).toLocalDate().let { !it.isBefore(monday) && it.isBefore(monday.plusWeeks(1)) }
+}.sortedByDescending { it.started }
+
 // ---- Values ----------------------------------------------------------------------------------
 
 enum class Field { Weight, Reps }
@@ -202,6 +207,18 @@ fun Book.replaced(rows: List<Occurrence>, target: String, e: Exercise, skip: Str
     if (at < 0) return rows
     if (rows[at].exerciseId == e.id || rows.any { it.id != target && it.exerciseId == e.id }) return rows
     return rows.toMutableList().also { it[at] = newOccurrence(e, rows.take(at), skip).copy(group = rows[at].group) }
+}
+
+/** Complete contextual creation from the latest catalogue draft. Safe to repeat after restoration. */
+fun Book.attachCustom(exerciseId: String, destination: String, preparing: Boolean, target: String): Book {
+    val e = exercises.firstOrNull { it.id == exerciseId } ?: return this
+    fun attach(rows: List<Occurrence>): List<Occurrence> = when {
+        rows.any { it.exerciseId == e.id } -> rows
+        target.isNotEmpty() -> replaced(rows, target, e, if (preparing) null else destination)
+        else -> rows + newOccurrence(e, rows, if (preparing) null else destination)
+    }
+    return if (preparing) copy(workouts = workouts.map { if (it.id == destination) it.copy(exercises = attach(it.exercises)) else it })
+    else copy(sessions = sessions.map { if (it.id == destination) it.copy(exercises = attach(it.exercises)) else it })
 }
 
 fun Book.started(w: Workout, now: Long = System.currentTimeMillis()): Book {

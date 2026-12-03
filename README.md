@@ -96,3 +96,9 @@ Found a problem? [Open an issue](https://github.com/ka2le/Sir-KG/issues) with yo
 ## Credits
 
 Bundled fonts are distributed under the SIL Open Font License: [Instrument Sans](app/src/main/assets/licenses/instrument-sans-OFL-1.1.txt) and [IBM Plex Mono](app/src/main/assets/licenses/ibm-plex-mono-OFL-1.1.txt).
+
+## Latest update — 3 December 2026
+
+Contextual custom exercises attach once to their originating workout or replacement slot; history weeks filter their sessions; storage recovery distinguishes reads and writes.
+
+[Download the latest APK](https://github.com/ka2le/Sir-KG/releases/latest/download/Sir-KG.apk) · [Changes and verification](docs/RELEASE-2026-12-03.md)

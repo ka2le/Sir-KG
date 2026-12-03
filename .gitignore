@@ -21,3 +21,4 @@ desktop.ini
 /*.log
 verification/failure*
 verification/*-ui.xml
+verification/selected-avd/

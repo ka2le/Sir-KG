@@ -106,3 +106,25 @@ Original emulator training.json and shared preferences were restored and verifie
 Prepared the public Sir KG README, detailed usage guide, screenshot gallery, and APK download links. `verification/github-publish-build.log` records a successful `./build.ps1`: all 21 JVM tests (19 model checks and 2 tape-motion checks), debug APK, and optimized release APK. APK signing verification passes with the retained Training Development certificate. No application behaviour changed during publication, and no new emulator or physical-device checks were run; the preceding native checks remain the runtime evidence.
 
 The published `Sir-KG.apk` is a renamed copy of `dist/Training.apk`, byte-identical to the optimized release output. Version 0.1.0, application ID `dev.kalle.training`, minimum Android API 28. SHA-256: `41B5E8FB96F66B6294469A01D57DD24448E9F3C0887BE48A2E7FCD5802BEDA95`. Signing keys, local SDK configuration, and build outputs are excluded from the repository.
+
+## Selected workflow improvements — 3 December 2026
+
+### Contextual custom exercise creation
+
+Returning from a custom editor opened through Add/Replace now attaches its final catalogue draft to the originating workout/session, once. Replacement uses the existing history/default and superset-preserving model operation and offers local Undo. Creation from Exercises remains catalogue-only. Navigation and chooser query survive interruption; incomplete drafts remain saved in the catalogue until returning from their editor. Model checks cover final body-weight defaults, repeated completion, replacement location/group, missing targets and session destinations.
+
+### History week drilldown
+
+The six existing week stacks now select a Monday–Sunday period and filter the score cards immediately below. All sessions restores unfiltered history (including records older than six weeks). Selection persists through session navigation and fresh activities; the existing history list state retains the return position. Counts explicitly describe session starts, and score-card status logic remains unchanged. Model checks cover local date boundaries across the Europe/Budapest autumn clock change, active/partial starts and clearing the filter.
+
+### Operation-specific recovery
+
+Failed reads offer Retry opening training; failed writes offer Retry saving and flush the retained dirty book. Mutation failures retain their diagnostic without an unsupported read/write recovery action. The existing atomic file protection remains in place.
+
+### JVM and build verification
+
+All 23 JVM checks pass (21 model, 2 tape-motion), including the two new regression checks: `verification/selected-junit.log`. The earlier Gradle build also completed JVM checks, debug app and native test APK compilation: `verification/selected-build-retry.log`. The final lower-memory build after replacement Undo and native harness changes completed both assembleDebug and assembleDebugAndroidTest successfully in 2m 2s: `verification/selected-apk-final.log`. `git diff --check` passes.
+
+### Native and rendered verification limit
+
+Added instrumentation mode `selected` for contextual Add/Replace, interrupted drafts, standalone catalogue creation, week selection/return, and isolated read/write failure fixtures. These new native checks have NOT executed. A dedicated TrainingSelected AVD on port 5574 remained offline with hardware acceleration, and the software-acceleration attempt exited without booting. Subsequent JVM startup reported Windows paging-file/memory exhaustion, while test workers also encountered localhost connection failures. No physical phone was modified. Current rendered ordinary/compact/keyboard workflows, accessibility selection, scroll restoration and read/write failure recovery therefore remain unverified at runtime. Historical screenshots do not validate these changes. Run the selected instrumentation mode on an isolated emulator before treating the UI work as visually verified. No optimized release or dist APK was refreshed in this pass.

@@ -10,7 +10,7 @@ class AppChecks:Instrumentation(){
  private var passed=0
  private var mode=""
  override fun onCreate(arguments:Bundle?){mode=arguments?.getString("mode")?:"";super.onCreate(arguments);start()}
- override fun onStart(){try{if(mode=="tape")tapeChecks()else if(mode=="keypad")keypadChecks()else if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
+ override fun onStart(){try{if(mode=="selected")selectedChecks()else if(mode=="tape")tapeChecks()else if(mode=="keypad")keypadChecks()else if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
  private fun check(label:String,value:Boolean){require(value){label};passed++;sendStatus(0,Bundle().apply{putString("stream","PASS $label\n")})}
  private fun await(label:String,f:()->Boolean){val until=SystemClock.uptimeMillis()+15000;while(SystemClock.uptimeMillis()<until){if(f())return;SystemClock.sleep(120)};error("Timed out: $label")}
  private fun root():Node?{if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.clearCache();return uiAutomation.rootInActiveWindow}
@@ -35,6 +35,51 @@ class AppChecks:Instrumentation(){
  private fun capture(name:String){SystemClock.sleep(300);uiAutomation.takeScreenshot()?.let{b->val dir=File(targetContext.filesDir,"checks").apply{mkdirs()};File(dir,"$name.png").outputStream().use{b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};b.recycle()}}
  private fun launch():MainActivity{shell("cmd statusbar collapse");return startActivitySync(Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity}
  private fun fresh(book:Book){Store(targetContext).change{book};targetContext.getSharedPreferences("view",0).edit().clear().commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()}
+
+ private fun selectedChecks(){
+  val w=Workout(name="Context workout")
+  val monday=java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+  fun time(d:java.time.LocalDate)=d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+  val old=Session(name="Earlier partial",started=time(monday.minusWeeks(1)),ended=time(monday.minusWeeks(1))+1000,exercises=emptyList())
+  val recent=Session(name="Current partial",started=time(monday),ended=time(monday)+1000,exercises=emptyList())
+  fresh(Book(workouts=listOf(w),sessions=listOf(old,recent)))
+  var a=launch();tap("Edit Context workout");tap("Add exercise");tap("Create exercise")
+  fun name(value:String){val n=walk(root()){it.isEditable}!!;require(n.performAction(Node.ACTION_SET_TEXT,Bundle().apply{putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}));waitForIdleSync()}
+  name("Custom body weight");tap("Body weight");back()
+  runOnMainSync{a.finish()};waitForIdleSync();a=launch()
+  await("restored custom editor"){find("Body weight")!=null}
+  check("Interrupted custom draft reopens without early attachment",a.store.book.workouts.single().exercises.isEmpty()&&a.store.book.exercises.last().name=="Custom body weight")
+  tap("Back")
+  await("attached custom"){a.store.book.workouts.single().exercises.size==1}
+  val added=a.store.book.workouts.single().exercises.single()
+  check("Custom creation attaches final body-weight draft once and returns to workout",added.name=="Custom body weight"&&added.equipment=="Body weight"&&added.sets.all{it.weight=="0"}&&find("Add exercise")!=null)
+  capture("selected-custom")
+  tap("Custom body weight settings");tap("Replace exercise");tap("Create exercise");name("Replacement");back();tap("Back")
+  check("Custom replacement replaces just the requested occurrence",a.store.book.workouts.single().exercises.single().name=="Replacement")
+  back();tap("Exercises");tap("New exercise");name("Catalogue only");back();tap("Back")
+  check("Standalone creation stays catalogue-only",a.store.book.workouts.single().exercises.size==1&&a.store.book.exercises.any{it.name=="Catalogue only"})
+  tap("History");val label="Week of ${shortDate(monday.minusWeeks(1))}: 1 session starts";tap(label)
+  check("Selecting a week reveals only its matching session starts",find("Earlier partial")!=null&&find("Current partial")==null&&find("Partial")!=null)
+  capture("selected-history");tap("Earlier partial");back()
+  check("Returning from session preserves selected week",find("Earlier partial")!=null&&find("Current partial")==null&&find("All sessions")!=null)
+  runOnMainSync{a.finish()};waitForIdleSync();a=launch()
+  check("Fresh activity retains selected period",find("All sessions")!=null&&find("Current partial")==null)
+  tap("All sessions");check("All sessions restores the full history",find("Current partial")!=null)
+  runOnMainSync{a.finish()};waitForIdleSync()
+  val file=File(targetContext.filesDir,"training.json");val saved=file.readBytes()
+  file.writeText("broken fixture")
+  a=launch();await("read failure"){find("Retry opening training")!=null};check("Read failure offers opening recovery",find("Retry opening training")!=null);capture("selected-read-error")
+  file.writeBytes(saved);tap("Retry opening training")
+  check("Read retry opens the preserved original",a.store.book.workouts.single().exercises.single().name=="Replacement")
+  require(file.delete());require(file.mkdir());File(file,"blocker").writeText("force write failure")
+  runOnMainSync{a.store.change{it.copy(rest=false)}}
+  await("write failure"){find("Retry saving")!=null}
+  check("Failed write offers Retry saving and retains pending edits",find("Retry saving")!=null&&!a.store.book.rest);capture("selected-write-error")
+  require(File(file,"blocker").delete());require(file.delete());tap("Retry saving")
+  check("Retry saving persists the pending edit",!Store(targetContext).book.rest&&a.store.error==null)
+  runOnMainSync{a.store.change{error("mutation fixture")}}
+  check("Mutation errors do not claim opening or saving is the cure",a.store.recoveryLabel==null&&a.store.error!!.contains("mutation fixture"))
+ }
 
  private fun checks(){
   val e=Exercise("curl","Bicep curl","Dumbbell");val a=Occurrence("one",e.id,e.name,e.equipment,listOf(SetRow("first","8","35"),SetRow("second","18","4")));val b=Occurrence("two",e.id,e.name,e.equipment,listOf(SetRow("third","5","8")));val w=Workout("upper","Upper",listOf(a,b))

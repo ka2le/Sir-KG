@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -62,7 +63,8 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
     var chooseTarget by rememberSaveable { mutableStateOf(prefs.getString("chooseTarget", "")!!) }
     var query by rememberSaveable { mutableStateOf(prefs.getString("query", "")!!) }
     var sort by rememberSaveable { mutableStateOf(runCatching { Sort.valueOf(prefs.getString("sort", "Manual")!!) }.getOrDefault(Sort.Manual)) }
-    var chooseQuery by rememberSaveable { mutableStateOf("") }
+    var chooseQuery by rememberSaveable { mutableStateOf(prefs.getString("chooseQuery", "")!!) }
+    var historyWeek by rememberSaveable { mutableStateOf(prefs.getString("historyWeek", "")!!) }
     var focusNew by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val book = store.book
@@ -71,11 +73,29 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
     val workoutList = savedList("workouts"); val exerciseList = savedList("exercises"); val historyList = savedList("history")
     SideEffect {
         prefs.edit().putString("screen", screen).putString("tab", tab).putString("selected", selected).putString("exercise", exercise).putString("origin", origin)
-            .putString("chooseOrigin", chooseOrigin).putString("chooseTarget", chooseTarget).putString("query", query).putString("sort", sort.name).apply()
+            .putString("chooseOrigin", chooseOrigin).putString("chooseTarget", chooseTarget).putString("chooseQuery", chooseQuery).putString("query", query).putString("sort", sort.name).putString("historyWeek", historyWeek).apply()
     }
-    fun back() { screen = when (screen) { "exercise" -> origin; "choose" -> chooseOrigin; else -> "home" } }
     fun undo(message: String, action: () -> Unit) {
         scope.launch { snack.currentSnackbarData?.dismiss(); if (snack.showSnackbar(message, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) action() }
+    }
+    fun back() {
+        if (screen == "exercise" && origin == "choose") {
+            val destination = selected
+            val preparing = chooseOrigin == "workout"
+            val oldRows = if (preparing) store.book.workouts.firstOrNull { it.id == destination }?.exercises else store.book.sessions.firstOrNull { it.id == destination }?.exercises
+            val old = oldRows?.firstOrNull { it.id == chooseTarget }
+            store.change { it.attachCustom(exercise, selected, chooseOrigin == "workout", chooseTarget) }
+            val newRows = if (preparing) store.book.workouts.firstOrNull { it.id == destination }?.exercises else store.book.sessions.firstOrNull { it.id == destination }?.exercises
+            val fresh = newRows?.firstOrNull { it.exerciseId == exercise }
+            if (old != null && fresh != null && old.id != fresh.id) undo("${old.name} replaced") {
+                store.change { b ->
+                    fun restore(rows: List<Occurrence>) = rows.map { if (it.id == fresh.id) old else it }
+                    if (preparing) b.copy(workouts = b.workouts.map { if (it.id == destination) it.copy(exercises = restore(it.exercises)) else it })
+                    else b.copy(sessions = b.sessions.map { if (it.id == destination) it.copy(exercises = restore(it.exercises)) else it })
+                }
+            }
+            chooseTarget = ""; screen = chooseOrigin
+        } else screen = when (screen) { "exercise" -> origin; "choose" -> chooseOrigin; else -> "home" }
     }
     fun launch(action: () -> Unit) { if (book.activeId != null) pending = action else action() }
     fun start(w: Workout) { launch { store.change { it.started(w) }; store.book.activeId?.let { selected = it; screen = "session" } } }
@@ -93,12 +113,12 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
             store.error?.let { message ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Soft).background(Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(message, color = Danger, fontSize = 15.sp)
-                    QuietAction("Retry opening training", Modifier.offset(x = (-12).dp), action = store::retry)
+                    store.recoveryLabel?.let { label -> QuietAction(label, Modifier.offset(x = (-12).dp), action = store::retry) }
                 }
             }
             Box(Modifier.weight(1f)) {
                 when (screen) {
-                    "home" -> Home(store, book, tab, query, { query = it }, sort, { sort = it }, when (tab) { "Workouts" -> workoutList; "Exercises" -> exerciseList; else -> historyList },
+                    "home" -> Home(store, book, tab, query, { query = it }, sort, { sort = it }, when (tab) { "Workouts" -> workoutList; "Exercises" -> exerciseList; else -> historyList }, historyWeek, { historyWeek = it; scope.launch { historyList.scrollToItem(0) } },
                         newWorkout = { val w = Workout(); store.change { it.copy(workouts = it.workouts + w) }; selected = w.id; screen = "workout"; focusNew = true },
                         newExercise = { val e = Exercise(); store.change { it.copy(exercises = it.exercises + e) }; focusNew = true; openExercise(e.id, "home") },
                         start = ::start, edit = { selected = it.id; screen = "workout" },
@@ -181,6 +201,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
 // ---- Overview --------------------------------------------------------------------------------
 
 @Composable private fun Home(store: Store, book: Book, tab: String, query: String, setQuery: (String) -> Unit, sort: Sort, setSort: (Sort) -> Unit, list: LazyListState,
+                             historyWeek: String, selectWeek: (String) -> Unit,
                              newWorkout: () -> Unit, newExercise: () -> Unit, start: (Workout) -> Unit, edit: (Workout) -> Unit, openExercise: (Exercise) -> Unit, openSession: (Session) -> Unit) {
     val picked = pickedFeedback()
     Column(Modifier.fillMaxSize()) {
@@ -220,11 +241,13 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
             else -> {
                 val records = remember(book) { book.recordSets() }
                 val weeks = remember(book) { book.weekly() }
+                val monday = runCatching { LocalDate.parse(historyWeek) }.getOrNull()
+                val sessions = book.sessionsInWeek(monday)
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item(key = "weeks") { WeekChart(weeks) }
-                    if (book.sessions.isEmpty()) item(key = "empty") { Text("Your training sessions will appear here.", Modifier.padding(4.dp), color = Quiet, fontSize = 15.sp) }
-                    items(book.sessions.sortedByDescending { it.started }, key = { it.id }) { s -> ScoreCard(s, book, records, s.id == book.activeId) { openSession(s) } }
+                    item(key = "weeks") { WeekChart(weeks, monday) { selectWeek(it?.toString().orEmpty()) } }
+                    if (sessions.isEmpty()) item(key = "empty") { Text(if (monday == null) "Your training sessions will appear here." else "No sessions started this week.", Modifier.padding(4.dp), color = Quiet, fontSize = 15.sp) }
+                    items(sessions, key = { it.id }) { s -> ScoreCard(s, book, records, s.id == book.activeId) { openSession(s) } }
                 }
             }
         }
@@ -286,18 +309,20 @@ private fun names(rows: List<Occurrence>): String = buildString {
     }
 }
 
-/** Six weeks of workouts as plate stacks: one plate per workout, this week lit. */
-@Composable private fun WeekChart(weeks: List<Pair<LocalDate, Int>>) {
+/** One plate per session start, with a selectable local week. */
+@Composable private fun WeekChart(weeks: List<Pair<LocalDate, Int>>, selected: LocalDate?, select: (LocalDate?) -> Unit) {
     val top = maxOf(4, weeks.maxOfOrNull { it.second } ?: 0)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Last 6 weeks", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("${weeks.sumOf { it.second }} workouts", color = Quiet, fontSize = 13.sp, style = Figures)
+            Text("${weeks.sumOf { it.second }} starts", color = Quiet, fontSize = 13.sp, style = Figures)
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             weeks.forEachIndexed { i, (monday, count) ->
                 val now = i == weeks.lastIndex
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Week of ${shortDate(monday)}: $count ${if (count == 1) "workout" else "workouts"}" },
+                Column(Modifier.weight(1f).clip(Soft).background(if (selected == monday) Raised else Panel)
+                    .selectable(selected == monday, role = Role.RadioButton, onClick = { select(monday) })
+                    .semantics(mergeDescendants = true) { contentDescription = "Week of ${shortDate(monday)}: $count session starts" },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$count", color = when { now -> Sky; count == 0 -> Quiet; else -> Ink }, fontSize = 14.sp, style = Figures)
                     Canvas(Modifier.padding(top = 4.dp).fillMaxWidth().height(76.dp)) {
@@ -313,6 +338,10 @@ private fun names(rows: List<Occurrence>): String = buildString {
                     Text(shortDate(monday), Modifier.padding(top = 4.dp), color = if (now) Sky else Quiet, fontSize = 11.sp, style = Figures, maxLines = 1)
                 }
             }
+        }
+        if (selected != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${shortDate(selected)} – ${shortDate(selected.plusDays(6))}", Modifier.weight(1f), color = Ink, fontSize = 14.sp)
+            QuietAction("All sessions") { select(null) }
         }
     }
 }

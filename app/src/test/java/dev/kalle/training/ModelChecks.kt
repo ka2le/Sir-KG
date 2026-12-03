@@ -2,6 +2,36 @@ package dev.kalle.training
 import org.junit.Test
 import org.junit.Assert.*
 class ModelChecks {
+    @Test fun contextualCreationUsesFinalDraftExactlyOnceAndKeepsReplacementPosition() {
+        val custom = Exercise(name="Final body weight name",equipment="Body weight")
+        val old = Occurrence(exerciseId="old",name="Old",equipment="Barbell",group="pair")
+        val partner = old.copy(id=id(),exerciseId="partner")
+        val w = Workout(exercises=listOf(old,partner))
+        val b = Book(exercises=listOf(custom),workouts=listOf(w))
+        val added = b.attachCustom(custom.id,w.id,true,"")
+        assertEquals(added,added.attachCustom(custom.id,w.id,true,""))
+        assertEquals(custom.name,added.workouts.single().exercises.last().name)
+        assertTrue(added.workouts.single().exercises.last().sets.all { it.weight=="0" })
+        val replaced=b.attachCustom(custom.id,w.id,true,old.id)
+        assertEquals(listOf(custom.id,partner.exerciseId),replaced.workouts.single().exercises.map { it.exerciseId })
+        assertEquals("pair",replaced.workouts.single().exercises.first().group)
+        assertEquals(b,b.attachCustom(custom.id,w.id,true,"missing"))
+        val s=Session(name="Live",exercises=listOf(old,partner))
+        val live=b.copy(sessions=listOf(s),activeId=s.id).attachCustom(custom.id,s.id,false,old.id)
+        assertEquals(custom.id,live.sessions.single().exercises.first().exerciseId)
+        assertEquals(b.workouts,live.workouts)
+    }
+    @Test fun weekDrilldownUsesLocalStartBoundariesWithoutDiscardingPartialOrActive() {
+        val zone=java.time.ZoneId.of("Europe/Budapest")
+        val monday=java.time.LocalDate.of(2026,10,19)
+        fun at(day:java.time.LocalDate)=day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val starts=listOf(at(monday)-1,at(monday),at(monday.plusWeeks(1))-1,at(monday.plusWeeks(1)))
+        val sessions=starts.map { Session(name="Test",started=it,exercises=emptyList()) }
+        val b=Book(sessions=sessions,activeId=sessions[2].id)
+        assertEquals(listOf(sessions[2],sessions[1]),b.sessionsInWeek(monday,zone))
+        assertEquals(2,b.weekly(at(monday),zone,1).single().second)
+        assertEquals(4,b.sessionsInWeek(null,zone).size)
+    }
     private val e=Exercise(name="Curl")
     private val o=Occurrence(exerciseId=e.id,name=e.name,equipment=e.equipment,sets=listOf(SetRow(weight="8",reps="35",done=true),SetRow(weight="18",reps="4",done=true)))
     @Test fun independentRecordsAndTies(){val s=Session(name="A",exercises=listOf(o));val b=Book(sessions=listOf(s));assertEquals("18",b.bests(e.id).heaviest!!.set.weight);assertEquals("8",b.bests(e.id).volume!!.set.weight);val edited=s.copy(exercises=listOf(o.copy(sets=o.sets+SetRow(weight="18",reps="5",done=true))));assertEquals("5",b.session(edited).bests(e.id).heaviest!!.set.reps);assertEquals(20.0,SetRow(weight="20",reps="1").estimate(),0.001)}

@@ -14,13 +14,15 @@ class Store(context: Context) {
     private var dirty = false
     var error by mutableStateOf<String?>(null); private set
     private var unreadable = false
+    private var failedWrite by mutableStateOf(false)
+    val recoveryLabel: String? get() = when { unreadable -> "Retry opening training"; failedWrite -> "Retry saving"; else -> null }
     var book by mutableStateOf(load()); private set
 
     private fun load(): Book = try {
         if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) Codec.decode(file.openRead().bufferedReader().use { it.readText() }) else Book()
     } catch (e: Exception) { unreadable = true; error = "Training data could not be opened. The original is kept. ${e.message}"; Book() }
 
-    fun retry() { if (unreadable) { unreadable = false; error = null; book = load() } else change { it } }
+    fun retry() { if (unreadable) { unreadable = false; error = null; book = load() } else if (failedWrite) flush() }
 
     /** Applies a change and saves it at once. */
     fun change(f: (Book) -> Book) { if (apply(f)) { handler.removeCallbacks(writeLater); flush() } }
@@ -30,7 +32,7 @@ class Store(context: Context) {
 
     private fun apply(f: (Book) -> Book): Boolean {
         if (unreadable) { error = "Training data is unreadable. Retry opening before making changes."; return false }
-        return try { book = f(book); dirty = true; true } catch (e: Exception) { error = "Could not change training: ${e.message}"; false }
+        return try { book = f(book); dirty = true; true } catch (e: Exception) { failedWrite = false; error = "Could not change training: ${e.message}"; false }
     }
 
     /** Writes any pending change; also called when the app goes to the background. */
@@ -40,7 +42,7 @@ class Store(context: Context) {
         try {
             val out = file.startWrite()
             try { out.write(Codec.encode(book).toByteArray()); file.finishWrite(out) } catch (t: Throwable) { file.failWrite(out); throw t }
-            dirty = false; error = null
-        } catch (e: Exception) { error = "Could not save training: ${e.message}" }
+            dirty = false; failedWrite = false; error = null
+        } catch (e: Exception) { failedWrite = true; error = "Could not save training: ${e.message}" }
     }
 }

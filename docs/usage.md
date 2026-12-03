@@ -14,6 +14,8 @@ Workouts opens first; Workouts, Exercises and History sit in a bar at the bottom
 
 Exercises lists the catalogue: search, then order it A–Z, grouped by body part, or in your own Manual order. In Manual order each row shows a knurled grip; hold a row and drag it, exactly like reordering a workout. The big plus creates an exercise; its page sets the name, equipment and body part. The catalogue includes 14 classic exercises with body parts.
 
+Custom exercise from Add or Replace keeps the workout and replacement target. Edit its name and equipment, then Back returns directly to that workout with the final exercise attached once. Interrupted drafts reopen in the editor. Creating from the Exercises tab only adds to the catalogue.
+
 An exercise card has a name row (tap the name for records and history) and a top-right plate for its settings: Superset with…, Leave superset, Replace exercise, Records & history, Remove from workout. Replace swaps in another exercise at the same place with that exercise's own history; removal and replacement offer Undo. Hold a card and drag it to reorder; the list scrolls under a held card near the edges. Cards also offer Move up/down accessibility actions. + Set and Add exercise sit centred under their lists.
 
 ## Supersets
@@ -44,9 +46,11 @@ Tap an exercise name for three independently calculated records, then its histor
 
 While training, shift lights under the title show one slanted segment per set, lit once done, with wider gaps between exercises, beside the done/total count. The optional rest timer counts up from the last newly completed active set and appears beside the workout name; the workout's plate menu turns it on or off and cancels the session. It stores a wall-clock timestamp, survives recreation and backgrounding, and never blocks continuation. Unchecking, edits and historical checks do not reset it. End & keep partial (Finish workout once every set is done) retains the session; Cancel session under it, like the plate menu's Cancel session, removes it with Undo. Starting a different workout while one is active offers Continue current or Keep partial & start.
 
-History opens with the last six weeks: one plate stack per week, one plate per workout, this week lit. Below, each session is a score card, newest first: one row per exercise with its best set as `18kg×4` (a record-holding set, with the medal, when there is one), and a footer with the time it took and the total kilograms lifted. Cards open the same editable exercise cards, with Train again. Prepared workouts and past sessions keep Delete in their plate menu.
+History opens with the last six weeks: one plate stack per week, one plate per session start, this week lit. Starts include active, partial and completed sessions. Select a week to see its matching cards below; All sessions clears the filter, including older records outside the chart. Returning from a session retains the selected period and list position. Below, each session is a score card, newest first: one row per exercise with its best set as `18kg×4` (a record-holding set, with the medal, when there is one), and a footer with the time it took and the total kilograms lifted. Cards open the same editable exercise cards, with Train again. Prepared workouts and past sessions keep Delete in their plate menu.
 
 Data and drafts save atomically in the app's private `training.json`. An unreadable file is kept and editing is blocked until Retry succeeds; it is never silently replaced. Navigation, searches, the exercise order choice and scroll positions are retained locally. No account, network or cloud sync is used. Android backup is disabled; uninstalling clears local data.
+
+Read failures offer Retry opening training; failed writes retain pending edits and offer Retry saving. A failed mutation keeps its diagnostic without claiming that reopening or saving can repair it.
 
 ## Development checks
 
