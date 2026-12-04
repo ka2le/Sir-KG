@@ -1,0 +1,11 @@
+android-home/
+__pycache__/
+*.log
+*.signal
+*.xml
+*.png
+*.apk
+*.index
+*.index.lock
+publication.json
+fixture.json

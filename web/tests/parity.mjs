@@ -1,0 +1,41 @@
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {fixture} from './parity-fixture.mjs';
+const base=process.env.SIR_KG_URL||'http://127.0.0.1:47132/Sir-KG/';
+const out=new URL('../test-results/parity-after/',import.meta.url);await mkdir(out,{recursive:true});
+const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:412,height:915},hasTouch:true,acceptDownloads:true}),page=await context.newPage();
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const click=a=>page.locator(`[data-action="${a}"]`).first().click();
+const shot=async name=>page.screenshot({path:fileURLToPath(new URL(name+'.png',out))});
+const book=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sir-kg.web.book.v1')));
+try{
+  await page.goto(base);await expect(page.getByText('Prepare a workout with exercises and sets, then tap it here to start.')).toBeVisible();
+  await page.evaluate(b=>localStorage.setItem('sir-kg.web.book.v1',JSON.stringify(b)),fixture());await page.reload();
+  await expect(page.getByRole('navigation',{name:'Training'})).toBeVisible();await shot('workouts');
+  await click('edit-workout');await expect(page.getByRole('navigation',{name:'Training'})).toHaveCount(0);await shot('workout-editor');
+  const weight=page.getByLabel('Bench press set 1 weight in kg',{exact:true});await weight.click();
+  await expect(page.getByRole('group',{name:'Number keypad'})).toBeVisible();
+  await page.getByRole('button',{name:'Digit 4',exact:true}).click();await page.getByRole('button',{name:'Digit 2',exact:true}).click();await page.getByRole('button',{name:'Decimal comma',exact:true}).click();await page.getByRole('button',{name:'Digit 5',exact:true}).click();await expect(weight).toHaveValue('42,5');await expect(page.getByLabel('Bench press set 3 weight in kg',{exact:true})).toHaveValue('42,5');await shot('weight-keypad');
+  // Fullscreen is one corner action. It changes real browser state without losing entry or scroll.
+  const before=await book(),scroll=await page.evaluate(()=>scrollY);await page.locator('#fullscreen').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);await expect(page.locator('#fullscreen')).toHaveAttribute('aria-label','Exit fullscreen');await expect(weight).toHaveValue('42,5');assert.deepEqual(await book(),before);assert.equal(await page.evaluate(()=>scrollY),scroll);await shot('fullscreen-keypad');
+  await page.evaluate(()=>document.exitFullscreen());await expect(page.locator('#fullscreen')).toHaveAttribute('aria-label','Fullscreen');await expect(page.getByRole('group',{name:'Number keypad'})).toBeVisible();
+  await page.keyboard.press('Escape');await expect(page.getByRole('group',{name:'Number keypad'})).toHaveCount(0);
+  await click('open-picker');await expect(page.locator('.exercise-grid')).toHaveCount(0);await expect(page.locator('#picker')).toBeVisible();await shot('exercise-chooser');
+  await page.locator('[data-action="choose"][data-id="classic-6"]').click();await page.locator('[data-action="choose"][data-id="classic-6"]').click();await click('close-picker');assert.equal((await book()).workouts[0].exercises.length,2);
+  await page.getByLabel('Options for Bench press').click();await shot('exercise-menu');await click('begin-link');await expect(page.locator('.linking')).toBeVisible();await click('end-link');
+  await click('start');await page.getByLabel('Bench press set 1 weight in kg',{exact:true}).fill('42.5');await page.keyboard.press('Escape');await expect(page.getByLabel('Complete Bench press set 1',{exact:true})).toBeVisible();await page.getByLabel('Complete Bench press set 1',{exact:true}).click();await expect(page.locator('[data-rest]')).toBeVisible();await shot('active-session');
+  await page.getByLabel('Workout options').click();await shot('session-menu');await page.keyboard.press('Escape');await page.locator('details[open]').evaluateAll(els=>els.forEach(el=>el.open=false));
+  await page.reload();await expect(page.getByLabel('Uncheck Bench press set 1',{exact:true})).toBeVisible();
+  await click('back');await expect(page.locator('.continue')).toBeVisible();await click('continue');
+  await page.setViewportSize({width:360,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.getByLabel('Row set 1 reps',{exact:true}).click();await shot('reps-compact');await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1100,height:700});await expect(page.getByLabel('Bench press set 1 weight in kg',{exact:true})).toHaveValue('42.5');await shot('session-desktop');await page.setViewportSize({width:412,height:915});
+  await click('finish');await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();await shot('history');await page.getByLabel('History options').click();await shot('history-menu');
+  const csvDownload=page.waitForEvent('download');await click('csv');assert.match(await readFile(await (await csvDownload).path(),'utf8'),/42.5/);
+  await page.locator('details[open]').evaluateAll(els=>els.forEach(el=>el.open=false));await page.getByRole('link',{name:'Exercises',exact:true}).click();await page.locator('[data-action="exercise"][data-id="classic-0"]').click();await expect(page.locator('.records')).toContainText('42.5');await shot('exercise-records');await click('back');
+  await page.getByRole('link',{name:'History',exact:true}).click();await page.getByLabel('History options').click();await click('data');const jsonDownload=page.waitForEvent('download');await click('backup');const backup=await readFile(await (await jsonDownload).path(),'utf8');await page.locator('#import').setInputFiles({name:'training.json',mimeType:'application/json',buffer:Buffer.from(backup)});await click('apply-import');assert.equal((await book()).sessions.length,2);
+  await page.locator('#fullscreen').focus();await page.keyboard.press('Enter');await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);await page.locator('#fullscreen').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(false);
+  await page.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{get:()=>false,configurable:true}));await page.locator('#fullscreen').click();await expect(page.locator('#fullscreen-help')).toContainText('unavailable');
+  assert.deepEqual(errors,[]);await writeFile(new URL('result.json',out),JSON.stringify({url:base,passed:true,errors,checks:['native home/editor/chooser navigation','keypad decimal and follower values','one real fullscreen enter/exit with editor and scroll retained','external fullscreen exit','keyboard activation','unsupported response','superset menu','active rest timer and reload','home continuation','360px to desktop state retention','finish to history','CSV and portable JSON roundtrip','records']},null,2));console.log('Android parity workflow passed:',base);
+}catch(error){await shot('failure');console.error((await page.locator('body').innerText()).slice(0,2000));throw error;}finally{await browser.close();}

@@ -1,0 +1,14 @@
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:360,height:800},hasTouch:true});
+const action=a=>page.locator(`[data-action="${a}"]`).first().click();
+try{
+  await page.goto(process.env.SIR_KG_URL||'http://127.0.0.1:47132/Sir-KG/');
+  await action('new-workout');await expect(page.locator('#workout-name')).toBeFocused();await page.locator('#workout-name').fill('Push');await action('open-picker');await page.locator('#pick-query').fill('Cable press');await action('custom-exercise');await expect(page.locator('#exercise-name')).toBeFocused();await expect(page.locator('#exercise-name')).toHaveValue('Cable press');await page.getByRole('button',{name:'Other',exact:true}).first().click();await page.getByRole('button',{name:'Chest',exact:true}).click();await action('back');
+  await expect(page.locator('.exercise-card')).toHaveCount(1);await expect(page.locator('.exercise-card')).toContainText('Cable press');await expect(page.locator('.finish-bar [data-action="start"]')).toBeEnabled();
+  await page.getByLabel('Cable press set 1 weight in kg',{exact:true}).click();await page.getByRole('button',{name:'Digit 2',exact:true}).click();await page.getByRole('button',{name:'Digit 0',exact:true}).click();await page.keyboard.press('Escape');await page.getByLabel('Cable press set 1 reps',{exact:true}).click();await page.getByRole('button',{name:'Digit 1',exact:true}).click();await page.getByRole('button',{name:'Digit 2',exact:true}).click();await page.keyboard.press('Escape');await action('add-set');await expect(page.getByRole('group',{name:'Number keypad'})).toBeVisible();await page.getByRole('button',{name:'Digit 3',exact:true}).click();await expect(page.getByLabel('Cable press set 4 weight in kg',{exact:true})).toHaveValue('3');await page.keyboard.press('Escape');
+  await page.reload();await expect(page.getByLabel('Cable press set 4 weight in kg',{exact:true})).toHaveValue('3');await action('back');await expect(page.getByRole('button',{name:'Start Push',exact:true})).toBeVisible();
+  const fs=await page.locator('#fullscreen').boundingBox();await page.mouse.move(fs.x+20,fs.y+20);await page.mouse.down();await new Promise(r=>setTimeout(r,600));await page.mouse.up();assert.equal(await page.evaluate(()=>!!document.fullscreenElement),false);await expect(page.locator('#fullscreen-tip')).toBeVisible();
+  await page.evaluate(()=>document.documentElement.requestFullscreen=()=>Promise.reject(new Error('Fixture permission denied')));await page.locator('#fullscreen').click();await expect(page.locator('#fullscreen-help')).toContainText('Fixture permission denied');await expect(page.getByRole('button',{name:'Start Push',exact:true})).toBeVisible();
+  console.log('Creation/repeated entry and fullscreen discovery/denial passed');
+}finally{await browser.close();}

@@ -1,0 +1,9 @@
+('shell', 'getprop', 'sys.boot_completed') 1
+('shell', 'wm', 'size') Physical size: 1080x2400
+('shell', 'wm', 'density') Physical density: 420
+('shell', 'settings', 'get', 'system', 'font_scale') 1.0
+('shell', 'getprop', 'ro.build.version.sdk') 36
+Europe/Budapest
+Night mode: yes
+    versionCode=1 minSdk=28 targetSdk=36
+    versionName=0.1.0

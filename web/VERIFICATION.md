@@ -1,15 +1,38 @@
-# Sir KG static web verification
+# Sir KG Android/web matching evidence
 
-Checked 2026-12-04 with Node 24 and isolated Playwright Chromium 145. The website has no runtime package dependencies or external service calls.
+Checked 4 December 2026. Runtime remains static GitHub Pages at https://ka2le.github.io/Sir-KG/.
 
-- **12 model checks passed:** automatic follower columns and row protection; cross-workout set-position history; independent training snapshots; Train again; superset adjacency; completed-only records, volume and Epley calculation; Android-compatible JSON round trips and nullable-key omission; rejection of invalid backups and unsafe identifiers; Android-compatible CSV quoting, formula neutralization and offset timestamps.
-- **Ordinary rendered workflow passed:** create a real workout from the catalogue; link a superset; enter decimals and reps; complete sets with rest timer; reload and continue; change between 360 px portrait, landscape and desktop without losing data; enter/exit fullscreen; keep a partial workout; inspect history and records; Train again; download CSV/JSON; reject a malformed import; preview and restore JSON; produce the browser print layout/PDF; recover from another-tab changes. No page errors.
-- **Independent alignment passed:** working Android sources and callers informed replacement selection, scroll/back recovery, reordering and Undo, superset restoration, Backspace/decimal entry, and records after catalogue deletion. Focused browser checks passed.
-- **Independent cleanup passed:** repeated custom entries by Enter retain equipment/body part and useful focus; a blank value displays its automatically selected starting value; active-row tape does not displace later sets; contextual deletion supports Undo; previous values remain reusable; empty exercises show a real empty record state. Compact touch-target and desktop checks passed.
-- **Recovery and fullscreen checks passed:** malformed stored training remains intact and blocks mutations; retry reopens a repaired file; failed writes retain edits and save successfully after Retry; dragging the weight tape changes values; externally leaving fullscreen updates the button; unsupported fullscreen reports its limitation while preserving the workout.
+## Current Android truth
 
-The final workflow runs against a `/Sir-KG/` base path, including relative scripts, fonts and SVG. The deployment workflow stages an explicit runtime allowlist; dependencies, tests, local data, Android files and diagnostic outputs are excluded from the published artifact.
+Installed the current debug APK, package `dev.kalle.training`, version 0.1.0 (1), SHA256 `042f1f02e0260d91ecf7874b967fade251bc7e4480de2cc87b8ea05513865568`. The APK was built after the relevant UI sources. Source hashes remained unchanged through capture. Pre-existing dirty Android/export work was read and preserved, never staged by this task.
 
-CUA's in-app browser was unavailable. Rendered checks used task-owned isolated Chromium contexts, never a personal browser session. Physical Android/iPhone browser keyboards, browser-specific print dialogs, native Escape handling and Safari-specific fullscreen support were not device-tested. Browser print/PDF content was checked through Chromium's print renderer; actual destination selection remains the browser's responsibility.
+The task-owned Android 36 emulator used 1080×2400, density420, portrait, font scale1.0, dark theme and Europe/Budapest. A real OS FileStream with FileShare.None serialized the entire boot/input/capture session. It was stopped and the lease released at10:54 before final web refinement.
 
-No Android emulator or APK build was run. There is no backend, sync, PWA installation or service-worker asset cache. A loaded page can continue training without network; a first visit or reload requires Pages. JSON backups are the portable restore format; Android's PDF/CSV exports are analysis documents, and Android currently has no public backup-import/export interface.
+Actual native interactions covered workout preparation, weight/comma and rep keypad entry, untouched-set propagation, superset unlink/relink, catalogue selection, live completion/rest/progress, Back/home continuation, finish-to-history, export menus, exercise records and a horizontal set swipe with Undo. Stored session and restoration assertions passed. Screenshots are actual unedited render captures, not recreated mockups.
+
+[Durable inventory and provenance](<E:/Codex/App UI Reference/sir-kg/README.md>) contains 23 Android acquisition/settled originals plus web before/after PNGs. Two early transition frames are explicitly excluded as references for their filenames. The native rep-selection image precedes popup paint; the rep keypad interaction was exercised, but a separate fully painted native reps-popup image was not retained.
+
+## Independent passes and owner comparison
+
+A new alignment agent implemented hold/drag reordering, edge scrolling, native swipe deletion/Undo, chooser/editor scroll restoration, source/partner superset controls, and menu stacking. A different new cleanup agent implemented native header columns, tape lower-end indexing, LAST/PB marks, off-step retention and repeated contextual creation. Both performed focused isolated-browser checks and reported the then-pending native capture honestly. Neither operated a personal browser or started further reviewers.
+
+The owner inspected the current emulator/reference states and final web rendering. Final corrections matched native plus plates, HUD rules, linked rails, column proportions, number pad/tape sizing, outline/filled checks, medals, equipment/clock glyphs, history notation and the local timed Undo snackbar. Browser Back now follows the existing toolbar/Android Back flow without losing drafts or scroll. Enter finishes title/search editing.
+
+## Checks
+
+- 12 existing model checks passed: follower protection/history position, independent snapshots, Train again, supersets, checked-only records, JSON compatibility/validation, safe IDs, and Android-compatible CSV.
+- `tests/parity.mjs`: home-only tabs, tappable workout/pen flow, full-page chooser, direct keypad/decimal propagation, active rest/reload/continue, finish/history/records, CSV and JSON roundtrip, compact-to-wide state retention, no page errors.
+- `tests/alignment.mjs`: source/partner toggles, short/full swipe and Undo, held-card reorder, keyboard deletion, contextual creation and independent chooser/editor scroll.
+- `tests/cleanup.mjs`: long-name native columns, LAST/PB marks, off-step values, zero/rep lower end, local tape Delete/Undo, consecutive custom creation, compact/wide/reload.
+- `tests/back.mjs`: browser and toolbar Back through drafts, chooser, contextual creation, keypad dismissal and reload.
+- `tests/creation.mjs` and `tests/recovery.mjs`: inherited custom names/properties, repeated entry, malformed book preservation, blocked mutations, failed-write retry, held-pointer discovery and injected fullscreen denial/unsupported responses.
+- `tests/layout.mjs`: keypad fits412/360/1100px with native edge inset; completion glyph remains visible.
+- Fullscreen success checks assert actual `document.fullscreenElement`, action-based exit and external API exit, state labels, keyboard activation, retained open editor, data and scroll. Rejection is not counted as successful entry. Browser security was unchanged.
+
+All browser work used task-owned fresh Playwright Chromium contexts. The preview port47132 and original-version temporary port47173 were separate from personal browsers. The Pages runtime allowlist excludes tests, fixtures, Android files/APKs, captures, dependencies and diagnostic artifacts.
+
+## Material limits
+
+Representative workflow evidence is not an exhaustive audit or pixel-identity claim across OS rendering engines. Android haptics, system bars/keyboard chrome and export destination selection remain platform-specific. Physical phone/Safari behavior, native browser Escape handling, and physical touch hold/autoscroll boundaries were not independently device-tested. Browser-driven API exit verified the same fullscreen state listener. Print uses the browser destination dialog and pagination.
+
+Existing browser-local data and portable imports/exports remain intact. No backend, account project, proxy, daemon, paid hosting, automatic phone sync or service-worker offline cache was added. See the durable inventory for the final publication revision and live verification record.

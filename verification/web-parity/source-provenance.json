@@ -1,0 +1,82 @@
+{
+  "source": "E:/Codex/Training App",
+  "comparison": "60e42f3",
+  "deployedBaseline": "82d54d4",
+  "capturedAt": "2026-12-04T10:26:28.3926261+01:00",
+  "apk": "app/build/outputs/apk/debug/app-debug.apk",
+  "apkSha256": "042F1F02E0260D91ECF7874B967FADE251BC7E4480DE2CC87B8EA05513865568",
+  "version": "0.1.0",
+  "versionCode": 1,
+  "uiSources": [
+    {
+      "file": "App.kt",
+      "modified": "2026-12-04T09:09:53.9665863+01:00",
+      "sha256": "AA41739D4FA2253614323C8DE510FBC2D6ED2822BA91DE2D5CCA7424F475C25B"
+    },
+    {
+      "file": "Browsing.kt",
+      "modified": "2026-11-29T09:59:04.7161586+01:00",
+      "sha256": "AF358A6842171A9DCA4E9CD3627ECAF6BD809BFDE872186FC16AB4D3E9F18F81"
+    },
+    {
+      "file": "Editors.kt",
+      "modified": "2026-11-30T20:12:27.3521606+01:00",
+      "sha256": "7D745E16DFE9960C9A3A8F47AFF91BEE6870ACE3E18356A2C73E5B7DEC58D3F8"
+    },
+    {
+      "file": "ExportActions.kt",
+      "modified": "2026-12-04T09:09:53.9510693+01:00",
+      "sha256": "4F6260102AF4B05C8D65DFAB6E4FAF29E9B89347ED482268858ADD8483CE8B30"
+    },
+    {
+      "file": "ExportData.kt",
+      "modified": "2026-12-04T09:08:13.3396144+01:00",
+      "sha256": "21254812C4F860EAF64A757D05EFE1234F7EC0B0F49CD917744375F73D3BD05F"
+    },
+    {
+      "file": "ExportPdf.kt",
+      "modified": "2026-12-04T09:12:40.2400575+01:00",
+      "sha256": "99BA2810638FCC6D75D711E0F429A5F903BC0BDC7D5CAAFD42C63F4744AE77B0"
+    },
+    {
+      "file": "Haptics.kt",
+      "modified": "2026-11-30T20:12:27.3451590+01:00",
+      "sha256": "8F7F4A4526B4F3C5C55D9C37C173FCF1B967D3928BB920306410DFFB8F2EE363"
+    },
+    {
+      "file": "MainActivity.kt",
+      "modified": "2026-11-29T14:07:00.9159737+01:00",
+      "sha256": "4F11A3F0D83A1265211CB6834F802DEA3B2F0ED846CA3260AA7B84B47C11A93B"
+    },
+    {
+      "file": "Model.kt",
+      "modified": "2026-12-03T13:14:38.2590268+01:00",
+      "sha256": "C619FCFEF875C7CF8A1F4F541D38DE8A75B1723B61D2D5768A816DFCC69B35FE"
+    },
+    {
+      "file": "Reorder.kt",
+      "modified": "2026-11-29T14:06:38.5807171+01:00",
+      "sha256": "867C29B18A22EC0814C11AB9A94E4A9007AE4303569A3A87069EB57CA63E05D7"
+    },
+    {
+      "file": "Ruler.kt",
+      "modified": "2026-11-30T20:40:46.5388695+01:00",
+      "sha256": "93FF476FB745D220C9E99906DDE1936762A4A4608237FC48766B230B952F464B"
+    },
+    {
+      "file": "Store.kt",
+      "modified": "2026-12-03T13:15:03.0544997+01:00",
+      "sha256": "74BFBC615A7786A93AA9AA20733B4B0C075C25DC501D83C00324D3E75715CD69"
+    },
+    {
+      "file": "TapeMotion.kt",
+      "modified": "2026-11-30T20:39:55.9472410+01:00",
+      "sha256": "E5256C08CDEA4689142569933C24CBBFD80AEBDE08EB5C139F68A501C22BD031"
+    },
+    {
+      "file": "Theme.kt",
+      "modified": "2026-12-04T09:05:55.6536884+01:00",
+      "sha256": "BA4F7FF5537252FA513165AAA5FA3FD639365EE77EDD58BCC20EEE293791E35E"
+    }
+  ]
+}
