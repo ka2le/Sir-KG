@@ -1,0 +1,15 @@
+{
+  "name": "sir-kg-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/model.test.mjs",
+    "serve": "node serve.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:alignment": "node tests/alignment.mjs",
+    "test:cleanup": "node tests/cleanup.mjs",
+    "test:recovery": "node tests/recovery.mjs"
+  },
+  "devDependencies": { "@playwright/test": "1.58.2" }
+}
