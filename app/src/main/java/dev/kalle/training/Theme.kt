@@ -341,8 +341,8 @@ private val PrimaryShape = hud(16.dp, 4.dp)
         }
     }
 }
-@Composable fun MenuItem(text: String, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text, fontSize = 17.sp, color = if (danger) Danger else Ink) }, onClick = onClick, trailingIcon = trailing, modifier = Modifier.heightIn(min = 52.dp))
+@Composable fun MenuItem(text: String, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text, fontSize = 17.sp, color = if (!enabled) Quiet else if (danger) Danger else Ink) }, onClick = onClick, enabled = enabled, trailingIcon = trailing, modifier = Modifier.heightIn(min = 52.dp))
 }
 /** A name edited where it is shown: no box, the text itself is the field. */
 @Composable fun TitleField(value: String, change: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, size: TextUnit = 22.sp) {

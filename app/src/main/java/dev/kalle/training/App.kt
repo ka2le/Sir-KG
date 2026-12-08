@@ -69,6 +69,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val book = store.book
     val snack = remember { SnackbarHostState() }
+    val exports = rememberExportActions(snack)
     val scope = rememberCoroutineScope()
     val workoutList = savedList("workouts"); val exerciseList = savedList("exercises"); val historyList = savedList("history")
     SideEffect {
@@ -118,12 +119,12 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
             }
             Box(Modifier.weight(1f)) {
                 when (screen) {
-                    "home" -> Home(store, book, tab, query, { query = it }, sort, { sort = it }, when (tab) { "Workouts" -> workoutList; "Exercises" -> exerciseList; else -> historyList }, historyWeek, { historyWeek = it; scope.launch { historyList.scrollToItem(0) } },
+                    "home" -> Home(store, book, exports, tab, query, { query = it }, sort, { sort = it }, when (tab) { "Workouts" -> workoutList; "Exercises" -> exerciseList; else -> historyList }, historyWeek, { historyWeek = it; scope.launch { historyList.scrollToItem(0) } },
                         newWorkout = { val w = Workout(); store.change { it.copy(workouts = it.workouts + w) }; selected = w.id; screen = "workout"; focusNew = true },
                         newExercise = { val e = Exercise(); store.change { it.copy(exercises = it.exercises + e) }; focusNew = true; openExercise(e.id, "home") },
                         start = ::start, edit = { selected = it.id; screen = "workout" },
                         openExercise = { openExercise(it.id, "home") }, openSession = { selected = it.id; screen = "session" })
-                    "workout", "session" -> WorkoutScreen(store, book, selected, screen == "workout", focusNew, { focusNew = false }, ::back,
+                    "workout", "session" -> WorkoutScreen(store, book, exports, selected, screen == "workout", focusNew, { focusNew = false }, ::back,
                         openExercise = { openExercise(it, screen) },
                         choose = { target -> chooseOrigin = screen; chooseTarget = target.orEmpty(); chooseQuery = ""; screen = "choose" },
                         start = ::start, again = ::again, ended = { screen = "home"; tab = "History" }, deleted = { screen = "home" }, undo = ::undo)
@@ -200,15 +201,28 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
 
 // ---- Overview --------------------------------------------------------------------------------
 
-@Composable private fun Home(store: Store, book: Book, tab: String, query: String, setQuery: (String) -> Unit, sort: Sort, setSort: (Sort) -> Unit, list: LazyListState,
+@Composable private fun Home(store: Store, book: Book, exports: ExportActions, tab: String, query: String, setQuery: (String) -> Unit, sort: Sort, setSort: (Sort) -> Unit, list: LazyListState,
                              historyWeek: String, selectWeek: (String) -> Unit,
                              newWorkout: () -> Unit, newExercise: () -> Unit, start: (Workout) -> Unit, edit: (Workout) -> Unit, openExercise: (Exercise) -> Unit, openSession: (Session) -> Unit) {
     val picked = pickedFeedback()
+    var historyMenu by remember(tab) { mutableStateOf(false) }
+    val monday = runCatching { LocalDate.parse(historyWeek) }.getOrNull()
+    val historySessions = remember(book.sessions, monday) { book.sessionsInWeek(monday) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tab, Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
             if (tab == "Workouts") PlusButton("New workout", action = newWorkout)
             if (tab == "Exercises") PlusButton("New exercise", action = newExercise)
+            if (tab == "History" && historySessions.isNotEmpty()) Box {
+                Tool(Mark.Plate, "History options", tint = Quiet) { historyMenu = true }
+                DropdownMenu(historyMenu, { historyMenu = false }, shape = Soft, containerColor = Raised) {
+                    if (exports.busy) MenuItem("Export in progress…", enabled = false) {}
+                    else {
+                        MenuItem("Export as PDF") { historyMenu = false; exports.save(historyExport(book, monday, ExportFormat.Pdf)) }
+                        MenuItem("Export as CSV") { historyMenu = false; exports.save(historyExport(book, monday, ExportFormat.Csv)) }
+                    }
+                }
+            }
         }
         HudRule(Modifier.padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 6.dp))
         when (tab) {
@@ -241,8 +255,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
             else -> {
                 val records = remember(book) { book.recordSets() }
                 val weeks = remember(book) { book.weekly() }
-                val monday = runCatching { LocalDate.parse(historyWeek) }.getOrNull()
-                val sessions = book.sessionsInWeek(monday)
+                val sessions = historySessions
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(key = "weeks") { WeekChart(weeks, monday) { selectWeek(it?.toString().orEmpty()) } }
@@ -382,7 +395,7 @@ private fun names(rows: List<Occurrence>): String = buildString {
 
 // ---- Preparing, training and past sessions ---------------------------------------------------
 
-@Composable private fun WorkoutScreen(store: Store, book: Book, selected: String, preparing: Boolean, focusNew: Boolean, focused: () -> Unit, back: () -> Unit,
+@Composable private fun WorkoutScreen(store: Store, book: Book, exports: ExportActions, selected: String, preparing: Boolean, focusNew: Boolean, focused: () -> Unit, back: () -> Unit,
     openExercise: (String) -> Unit, choose: (String?) -> Unit, start: (Workout) -> Unit, again: (Session) -> Unit, ended: () -> Unit, deleted: () -> Unit,
     undo: (String, () -> Unit) -> Unit) {
     val w = book.workouts.firstOrNull { it.id == selected }; val s = book.sessions.firstOrNull { it.id == selected }
@@ -499,6 +512,10 @@ private fun names(rows: List<Occurrence>): String = buildString {
             Box {
                 Tool(Mark.Plate, "Workout settings", tint = Quiet) { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = Soft, containerColor = Raised) {
+                    MenuItem(if (exports.busy) "Export in progress…" else "Print-friendly PDF", enabled = !exports.busy) {
+                        menu = false
+                        exports.save(if (preparing) workoutExport(w!!) else sessionExport(book, s!!))
+                    }
                     if (mode == Mode.Live) MenuItem("Rest timer", trailing = {
                         Switch(book.rest, { store.change { b -> b.copy(rest = !b.rest) } }, colors = SwitchDefaults.colors(checkedTrackColor = Sky, checkedThumbColor = Night))
                     }) { store.change { b -> b.copy(rest = !b.rest) } }

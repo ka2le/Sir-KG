@@ -1,5 +1,9 @@
 # Sir KG
 
+## Android release — 8 December 2026
+
+PDF/CSV history export and print-friendly workout/session PDFs, with the current export controls and their tests included in public source. See [verified 0.1.2 source and APK notes](RELEASE-2026-12-08.md).
+
 **Plan your workout. Log every set. Pick up where you left off.**
 
 A native Android strength-training log with reusable workouts, supersets, personal records, and quick weight and rep entry. Built with Kotlin and Jetpack Compose, with a dark dashboard, sky-blue highlights, and large, readable training numbers.
