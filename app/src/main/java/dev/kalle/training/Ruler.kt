@@ -154,10 +154,10 @@ private class OverPlate(private val windowCentre: Int, private val tapeOffset: I
             Box(Modifier.width(width).height(TapeHeight).clip(Soft).background(Raised).border(1.5.dp, Sky.copy(alpha = .45f), Soft)
                 .semantics {
                     contentDescription = description
-                    stateDescription = text.ifBlank { "empty" }
+                    stateDescription = text.decimalLabel().ifBlank { uiText("empty", "tomt") }
                     customActions = listOf(
-                        CustomAccessibilityAction("Increase") { if (current < labels.lastIndex) stepTo(current + 1); true },
-                        CustomAccessibilityAction("Decrease") { if (current > 0) stepTo(current - 1); true })
+                        CustomAccessibilityAction(uiText("Increase", "Öka")) { if (current < labels.lastIndex) stepTo(current + 1); true },
+                        CustomAccessibilityAction(uiText("Decrease", "Minska")) { if (current > 0) stepTo(current - 1); true })
                 }
                 .pointerInput(stepPx) {
                     detectVerticalDragGestures(onDragStart = {
@@ -181,22 +181,22 @@ private class OverPlate(private val windowCentre: Int, private val tapeOffset: I
                         when {
                             index == -2 -> EndCap(Modifier.fillMaxWidth().height(Step))
                             index == -1 -> Row(Modifier.fillMaxWidth().height(Step).padding(horizontal = 5.dp, vertical = 3.dp).clip(Soft).background(Brake.copy(alpha = .22f))
-                                .clickable(onClickLabel = "Delete set", role = Role.Button, onClick = remove).semantics { contentDescription = "Delete set" },
+                                .clickable(onClickLabel = uiText("Delete set", "Ta bort set"), role = Role.Button, onClick = remove).semantics { contentDescription = uiText("Delete set", "Ta bort set") },
                                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 Glyph(Mark.Trash, Danger, Modifier.padding(end = 4.dp).size(17.dp))
-                                Text("Delete", color = Danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(uiText("Delete", "Ta bort"), color = Danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                             index !in labels.indices -> Spacer(Modifier.height(Step))
                             else -> {
                                 val on = index == selected
-                                val label = if (on) text.ifBlank { "–" } else labels[index]
-                                Row(Modifier.fillMaxWidth().height(Step).clickable(onClickLabel = if (on) "Keep $label" else "Use $label") {
+                                val label = (if (on) text.ifBlank { "–" } else labels[index]).decimalLabel()
+                                Row(Modifier.fillMaxWidth().height(Step).clickable(onClickLabel = if (on) (if (AppLanguage.swedish) "Behåll $label" else "Keep $label") else (if (AppLanguage.swedish) "Använd $label" else "Use $label")) {
                                     if (on) { write(latestText); dismiss() } else stepTo(index)
                                 }.padding(end = numberEnd), verticalAlignment = Alignment.CenterVertically) {
                                     Tick(level(index), on, Modifier.width(14.dp).fillMaxHeight())
                                     Row(Modifier.weight(1f).padding(start = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (marks.best == index) Medal(Modifier.size(15.dp))
-                                        if (marks.last == index) Text("LAST", color = if (on) Night else Sky, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1)
+                                        if (marks.last == index) Text(uiText("LAST", "SIST"), color = if (on) Night else Sky, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1)
                                     }
                                     val font = (18f + 4f * (1f - abs(index - position)).coerceIn(0f, 1f)).sp
                                     androidx.compose.foundation.text.BasicText(label, style = Figures.copy(color = if (on) Night else Ink.copy(alpha = .78f), fontSize = font), maxLines = 1, softWrap = false,
@@ -222,7 +222,7 @@ private class OverPlate(private val windowCentre: Int, private val tapeOffset: I
                     if (key.isEmpty()) { Spacer(Modifier.weight(1f).height(54.dp)); return@keyLoop }
                     Box(Modifier.weight(1f).height(54.dp).clip(PlateShape).background(Raised)
                         .clickable(role = Role.Button) { enter(key) }
-                        .semantics { contentDescription = when (key) { "⌫" -> "Backspace"; "," -> "Decimal comma"; else -> "Digit $key" } }, contentAlignment = Alignment.Center) {
+                        .semantics { contentDescription = when (key) { "⌫" -> uiText("Backspace", "Radera en siffra"); "," -> uiText("Decimal comma", "Decimaltecken"); else -> (if (AppLanguage.swedish) "Siffra $key" else "Digit $key") } }, contentAlignment = Alignment.Center) {
                         Text(key, color = Ink, fontSize = 23.sp, style = Figures)
                     }
                 }

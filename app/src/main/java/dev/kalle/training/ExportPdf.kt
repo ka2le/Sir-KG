@@ -39,7 +39,7 @@ internal fun TrainingExport.drawPrintPages(context: Context, pages: PrintPages) 
     try {
         printer.start(title)
         val workouts = printWorkouts()
-        if (workouts.isEmpty()) printer.paragraph("No sessions in this period.")
+        if (workouts.isEmpty()) printer.paragraph(uiText("No sessions in this period.", "Inga pass under perioden."))
         workouts.forEachIndexed { i, workout ->
             if (i > 0) printer.newPage()
             printer.workout(workout)
@@ -120,18 +120,18 @@ private class WorkoutPrinter(
         paragraph(workout.detail)
         if (workout.summary.isNotEmpty()) paragraph(workout.summary)
         y += 8
-        if (workout.exercises.isEmpty()) paragraph("No exercises.")
+        if (workout.exercises.isEmpty()) paragraph(uiText("No exercises.", "Inga övningar."))
         workout.exercises.forEach { exercise ->
             // Keep normal exercise headings with the table header and at least one set.
             val headingHeight = layout(exercise.title, 14f, bold).height + layout(exercise.equipment, 10f, regular).height + 58
             if (headingHeight < bottom - 72 && y + headingHeight > bottom) newPage()
             fun heading(continued: Boolean) {
-                paragraph(exercise.title + if (continued) " (continued)" else "", 14f, bold)
+                paragraph(exercise.title + if (continued) uiText(" (continued)", " (forts.)") else "", 14f, bold)
                 paragraph(exercise.equipment, 10f)
-                tableRow(listOf("Set", "kg", "Reps", "Done / notes"), header = true)
+                tableRow(listOf("Set", "kg", uiText("Reps", "Repetitioner"), uiText("Done / notes", "Klart / anteckningar")), header = true)
             }
             heading(false)
-            if (exercise.sets.isEmpty()) paragraph("No sets.")
+            if (exercise.sets.isEmpty()) paragraph(uiText("No sets.", "Inga set."))
             exercise.sets.forEach { values ->
                 if (y + 24 > bottom) { newPage(); heading(true) }
                 tableRow(values)

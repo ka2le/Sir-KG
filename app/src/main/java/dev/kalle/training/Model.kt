@@ -32,7 +32,7 @@ data class SetRow(val id: String = id(), val weight: String = "0", val reps: Str
     /** Every set is written the same way across the app: 18kg×4. */
     fun summary() = setLabel(load()?.let(::number) ?: weight.ifBlank { "–" }, count()?.toString() ?: reps.ifBlank { "–" })
     /** The same set for screen readers: "18 kg, 4 reps". */
-    fun spoken() = "${weight.ifBlank { "empty" }} kg, ${reps.ifBlank { "empty" }} reps"
+    fun spoken() = (if (AppLanguage.swedish) "${weight.decimalLabel().ifBlank { "tomt" }} kg, ${reps.ifBlank { "tomt" }} repetitioner" else "${weight.ifBlank { "empty" }} kg, ${reps.ifBlank { "empty" }} reps")
     fun estimate() = load()!! * if (count() == 1) 1.0 else (1.0 + count()!! / 30.0)
 }
 fun setLabel(kg: String, reps: String) = "${kg}kg×$reps"
@@ -54,10 +54,16 @@ fun classics(): List<Exercise> = listOf("Bench press|Barbell|Chest", "Squat|Barb
 
 /** How the Exercises list and the catalogue are ordered. Manual is the stored order, changed by dragging. */
 enum class Sort(val label: String) { Name("A–Z"), Part("Body part"), Manual("Manual") }
-fun List<Exercise>.ordered(sort: Sort): List<Exercise> = when (sort) {
-    Sort.Name -> sortedBy { it.name.lowercase(Locale.UK) }
-    Sort.Part -> sortedWith(compareBy<Exercise>({ parts.indexOf(it.part).let { i -> if (i < 0) parts.size else i } }, { it.name.lowercase(Locale.UK) }))
-    Sort.Manual -> this
+fun List<Exercise>.ordered(sort: Sort): List<Exercise> {
+    val byName = if (AppLanguage.swedish) {
+        val swedish = java.text.Collator.getInstance(AppLanguage.locale)
+        Comparator<Exercise> { a, b -> swedish.compare(a.displayName, b.displayName) }
+    } else compareBy { it: Exercise -> it.name.lowercase(Locale.UK) }
+    return when (sort) {
+        Sort.Name -> sortedWith(byName)
+        Sort.Part -> sortedWith(compareBy<Exercise> { parts.indexOf(it.part).let { i -> if (i < 0) parts.size else i } }.then(byName))
+        Sort.Manual -> this
+    }
 }
 /** Moves the item with key [from] to where the item with key [to] is: the order a held card is dragged into. */
 fun <T> List<T>.moved(from: Any, to: Any, key: (T) -> Any): List<T> {
@@ -222,7 +228,7 @@ fun Book.attachCustom(exerciseId: String, destination: String, preparing: Boolea
 }
 
 fun Book.started(w: Workout, now: Long = System.currentTimeMillis()): Book {
-    require(activeId == null) { "A workout is already running" }
+    require(activeId == null) { uiText("A workout is already running", "Ett träningspass pågår redan") }
     // This workout's last session decides how many sets each occurrence has; values come from the
     // newest training of the same set position in any workout.
     val previous = sessions.filter { it.templateId == w.id }.maxByOrNull { it.started }

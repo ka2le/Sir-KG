@@ -34,7 +34,7 @@ fun rememberExportActions(snack: SnackbarHostState): ExportActions {
     fun clear() { pendingPath?.let { File(it).delete() }; pendingPath = null; failure = null; awaitingDestination = false }
     LaunchedEffect(Unit) {
         if (pendingPath != null && !awaitingDestination && failure == null) {
-            failure = "Saving $filename was interrupted. Choose a location to try again."
+            failure = (if (AppLanguage.swedish) "Det gick inte att spara $filename. Välj en plats för att försöka igen." else "Saving $filename was interrupted. Choose a location to try again.")
         }
     }
     val destination = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -44,21 +44,21 @@ fun rememberExportActions(snack: SnackbarHostState): ExportActions {
             val uri = result.data?.data
             val source = pendingPath?.let(::File)
             if (source == null || !source.isFile) {
-                failure = "The prepared file is no longer available. Close this message and export again from the menu."
+                failure = uiText("The prepared file is no longer available. Close this message and export again from the menu.", "Filen finns inte längre. Stäng meddelandet och exportera igen från menyn.")
             } else if (uri == null) {
-                failure = "The save dialog did not return a destination. Choose a location to try again."
+                failure = uiText("The save dialog did not return a destination. Choose a location to try again.", "Ingen plats valdes. Välj en plats för att försöka igen.")
             } else scope.launch {
                 busy = true
                 try {
                     withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("The destination could not be opened.")
+                        val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(uiText("The destination could not be opened.", "Det gick inte att öppna den valda platsen."))
                         output.use { out -> source.inputStream().use { it.copyTo(out) } }
                     }
                     clear()
                     busy = false
-                    scope.launch { snack.showSnackbar("Saved $filename") }
+                    scope.launch { snack.showSnackbar((if (AppLanguage.swedish) "$filename har sparats" else "Saved $filename")) }
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { failure = "Could not save $filename. Choose a location to try again.\n\n${e.message ?: e.javaClass.simpleName}" }
+                catch (e: Exception) { failure = (if (AppLanguage.swedish) "Det gick inte att spara $filename. Välj en plats för att försöka igen.\n\n${e.message ?: e.javaClass.simpleName}" else "Could not save $filename. Choose a location to try again.\n\n${e.message ?: e.javaClass.simpleName}") }
                 finally { busy = false }
             }
         }
@@ -71,17 +71,17 @@ fun rememberExportActions(snack: SnackbarHostState): ExportActions {
                 type = mime
                 putExtra(Intent.EXTRA_TITLE, filename)
             })
-        } catch (e: Exception) { awaitingDestination = false; failure = "Could not open the save dialog.\n\n${e.message ?: e.javaClass.simpleName}" }
+        } catch (e: Exception) { awaitingDestination = false; failure = (if (AppLanguage.swedish) "Det gick inte att öppna dialogrutan för att spara.\n\n${e.message ?: e.javaClass.simpleName}" else "Could not open the save dialog.\n\n${e.message ?: e.javaClass.simpleName}") }
     }
     failure?.let { message ->
         AlertDialog(onDismissRequest = ::clear, containerColor = Panel, titleContentColor = Ink, textContentColor = Quiet, shape = CardShape,
-            title = { androidx.compose.material3.Text("Export unsuccessful") },
+            title = { androidx.compose.material3.Text(uiText("Export unsuccessful", "Exporten misslyckades")) },
             text = { androidx.compose.material3.Text(message) },
             confirmButton = {
-                if (pendingPath?.let { File(it).isFile } == true) QuietAction("Choose location") { failure = null; chooseDestination() }
-                else QuietAction("Close", action = ::clear)
+                if (pendingPath?.let { File(it).isFile } == true) QuietAction(uiText("Choose location", "Välj plats")) { failure = null; chooseDestination() }
+                else QuietAction(uiText("Close", "Stäng"), action = ::clear)
             },
-            dismissButton = { if (pendingPath?.let { File(it).isFile } == true) QuietAction("Close", color = Ink, action = ::clear) })
+            dismissButton = { if (pendingPath?.let { File(it).isFile } == true) QuietAction(uiText("Close", "Stäng"), color = Ink, action = ::clear) })
     }
     return ExportActions(busy) { request ->
         if (!busy && pendingPath == null) scope.launch {
@@ -106,7 +106,7 @@ fun rememberExportActions(snack: SnackbarHostState): ExportActions {
             } catch (e: CancellationException) { prepared?.delete(); throw e }
             catch (e: Exception) {
                 prepared?.delete()
-                failure = "Could not prepare $filename. Close this message and try exporting again.\n\n${e.message ?: e.javaClass.simpleName}"
+                failure = (if (AppLanguage.swedish) "Det gick inte att förbereda $filename. Stäng meddelandet och försök exportera igen.\n\n${e.message ?: e.javaClass.simpleName}" else "Could not prepare $filename. Close this message and try exporting again.\n\n${e.message ?: e.javaClass.simpleName}")
             } finally { busy = false }
         }
     }

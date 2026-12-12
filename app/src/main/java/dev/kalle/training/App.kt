@@ -42,9 +42,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToLong
 
-fun date(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.UK))
-fun shortDate(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
-fun shortDate(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
+fun date(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", AppLanguage.locale))
+fun shortDate(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM", AppLanguage.locale))
+fun shortDate(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("d MMM", AppLanguage.locale))
 /** 52 min, 1 h 05 min. */
 fun minutes(millis: Long): String { val m = millis / 60_000; return if (m < 60) "$m min" else "${m / 60} h ${(m % 60).toString().padStart(2, '0')} min" }
 /** 2 340 kg: thousands split by a thin space. */
@@ -77,7 +77,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
             .putString("chooseOrigin", chooseOrigin).putString("chooseTarget", chooseTarget).putString("chooseQuery", chooseQuery).putString("query", query).putString("sort", sort.name).putString("historyWeek", historyWeek).apply()
     }
     fun undo(message: String, action: () -> Unit) {
-        scope.launch { snack.currentSnackbarData?.dismiss(); if (snack.showSnackbar(message, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) action() }
+        scope.launch { snack.currentSnackbarData?.dismiss(); if (snack.showSnackbar(message, uiText("Undo", "Ångra"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) action() }
     }
     fun back() {
         if (screen == "exercise" && origin == "choose") {
@@ -88,7 +88,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
             store.change { it.attachCustom(exercise, selected, chooseOrigin == "workout", chooseTarget) }
             val newRows = if (preparing) store.book.workouts.firstOrNull { it.id == destination }?.exercises else store.book.sessions.firstOrNull { it.id == destination }?.exercises
             val fresh = newRows?.firstOrNull { it.exerciseId == exercise }
-            if (old != null && fresh != null && old.id != fresh.id) undo("${old.name} replaced") {
+            if (old != null && fresh != null && old.id != fresh.id) undo((if (AppLanguage.swedish) "${old.displayName} har bytts ut" else "${old.displayName} replaced")) {
                 store.change { b ->
                     fun restore(rows: List<Occurrence>) = rows.map { if (it.id == fresh.id) old else it }
                     if (preparing) b.copy(workouts = b.workouts.map { if (it.id == destination) it.copy(exercises = restore(it.exercises)) else it })
@@ -157,7 +157,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
                                     val fresh = next[at]
                                     changeRowsOf(preparing, selected) { current -> current.map { if (it.id == target.id) fresh else it } }
                                     chooseTarget = ""; screen = chooseOrigin
-                                    undo("${target.name} replaced") { changeRowsOf(preparing, selected) { current -> current.map { if (it.id == fresh.id) target else it } } }
+                                    undo((if (AppLanguage.swedish) "${target.displayName} har bytts ut" else "${target.displayName} replaced")) { changeRowsOf(preparing, selected) { current -> current.map { if (it.id == fresh.id) target else it } } }
                                 }
                             },
                             custom = { val e = Exercise(name = chooseQuery); store.change { it.copy(exercises = it.exercises + e) }; focusNew = true; openExercise(e.id, "choose") })
@@ -178,21 +178,21 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
     }
     pending?.let { action ->
         AlertDialog(onDismissRequest = { pending = null }, containerColor = Panel, titleContentColor = Ink, textContentColor = Quiet, shape = CardShape,
-            title = { Text("A workout is in progress") }, text = { Text("Keep its progress in History before starting another workout.") },
-            confirmButton = { QuietAction("Keep partial & start") { store.change { it.ended() }; pending = null; action() } },
-            dismissButton = { QuietAction("Continue current", color = Ink) { pending = null; selected = book.activeId!!; screen = "session" } })
+            title = { Text(uiText("A workout is in progress", "Ett pass pågår")) }, text = { Text(uiText("Keep its progress in History before starting another workout.", "Spara det du har gjort i historiken innan du startar ett nytt pass.")) },
+            confirmButton = { QuietAction(uiText("Keep partial & start", "Spara och starta nytt")) { store.change { it.ended() }; pending = null; action() } },
+            dismissButton = { QuietAction(uiText("Continue current", "Fortsätt pågående pass"), color = Ink) { pending = null; selected = book.activeId!!; screen = "session" } })
     }
 }
 
 /** The running workout, tucked over the top edge of the tabs: its name and how long it has been going. */
 @Composable private fun ContinueBanner(s: Session, modifier: Modifier = Modifier, resume: () -> Unit) {
     val elapsed = clock(ticking() - s.started)
-    val name = s.name.ifBlank { "workout" }
+    val name = s.name.ifBlank { uiText("workout", "pass") }
     Row(modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = 10.dp).clip(hud(12.dp, 3.dp)).background(Sky)
-        .clickable(onClickLabel = "Continue $name") { resume() }.semantics(mergeDescendants = true) { contentDescription = "Continue $name, $elapsed" }
+        .clickable(onClickLabel = (if (AppLanguage.swedish) "Fortsätt $name" else "Continue $name")) { resume() }.semantics(mergeDescendants = true) { contentDescription = (if (AppLanguage.swedish) "Fortsätt $name, $elapsed" else "Continue $name, $elapsed") }
         .heightIn(min = 50.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.padding(end = 10.dp).size(8.dp)) { drawCircle(Night) }
-        Text("Continue ", color = Night, fontSize = 16.sp)
+        Text(uiText("Continue ", "Fortsätt "), color = Night, fontSize = 16.sp)
         Text(name, Modifier.weight(1f), color = Night, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(elapsed, Modifier.padding(horizontal = 8.dp), color = Night, fontSize = 16.sp, style = Figures, maxLines = 1)
         Glyph(Mark.Go, Night, Modifier.size(18.dp))
@@ -210,17 +210,20 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
     val historySessions = remember(book.sessions, monday) { book.sessionsInWeek(monday) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tab, Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-            if (tab == "Workouts") PlusButton("New workout", action = newWorkout)
-            if (tab == "Exercises") PlusButton("New exercise", action = newExercise)
-            if (tab == "History" && historySessions.isNotEmpty()) Box {
-                Tool(Mark.Plate, "History options", tint = Quiet) { historyMenu = true }
+            Text(tabLabel(tab), Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            if (tab == "Workouts") PlusButton(uiText("New workout", "Nytt pass"), action = newWorkout)
+            if (tab == "Exercises") PlusButton(uiText("New exercise", "Ny övning"), action = newExercise)
+            if (tab == "History") Box {
+                Tool(Mark.Plate, uiText("History options", "Alternativ för historik"), tint = Quiet) { historyMenu = true }
                 DropdownMenu(historyMenu, { historyMenu = false }, shape = Soft, containerColor = Raised) {
-                    if (exports.busy) MenuItem("Export in progress…", enabled = false) {}
-                    else {
-                        MenuItem("Export as PDF") { historyMenu = false; exports.save(historyExport(book, monday, ExportFormat.Pdf)) }
-                        MenuItem("Export as CSV") { historyMenu = false; exports.save(historyExport(book, monday, ExportFormat.Csv)) }
+                    if (historySessions.isNotEmpty()) {
+                        if (exports.busy) MenuItem(uiText("Export in progress…", "Exporterar…"), enabled = false) {}
+                        else {
+                            MenuItem(uiText("Export as PDF", "Exportera som PDF")) { historyMenu = false; exports.save(historyExport(book, monday, ExportFormat.Pdf)) }
+                            MenuItem(uiText("Export as CSV", "Exportera som CSV")) { historyMenu = false; exports.save(historyExport(book, monday, ExportFormat.Csv)) }
+                        }
                     }
+                    LanguageSetting(Modifier.width(256.dp))
                 }
             }
         }
@@ -232,24 +235,24 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
                 val last = remember(book) { book.sessions.filter { it.templateId != null }.groupBy { it.templateId!! }.mapValues { (_, s) -> s.maxOf { it.started } } }
                 LazyColumn(Modifier.fillMaxSize().reorderable(reorder, picked = picked), state = list,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (book.workouts.isEmpty()) item(key = "empty") { Text("Prepare a workout with exercises and sets, then tap it here to start.", Modifier.padding(4.dp), color = Quiet, fontSize = 15.sp, lineHeight = 21.sp) }
-                    items(book.workouts, key = { it.id }) { w -> WorkoutCard(w, last[w.id], Modifier.reorderItem(reorder, w.id, w.name.ifBlank { "workout" }), { start(w) }, { edit(w) }) }
+                    if (book.workouts.isEmpty()) item(key = "empty") { Text(uiText("Prepare a workout with exercises and sets, then tap it here to start.", "Lägg till övningar och set i ett pass. Tryck sedan på passet här för att starta det."), Modifier.padding(4.dp), color = Quiet, fontSize = 15.sp, lineHeight = 21.sp) }
+                    items(book.workouts, key = { it.id }) { w -> WorkoutCard(w, last[w.id], Modifier.reorderItem(reorder, w.id, w.name.ifBlank { uiText("workout", "pass") }), { start(w) }, { edit(w) }) }
                 }
             }
             "Exercises" -> {
-                SearchField(query, setQuery, "Find an exercise", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                SearchField(query, setQuery, uiText("Find an exercise", "Sök övning"), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 SortPills(sort, setSort, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
-                val shown = book.exercises.filter { it.name.contains(query, true) }.ordered(sort)
+                val shown = book.exercises.filter { it.displayName.contains(query, true) }.ordered(sort)
                 val keys = shown.map { it.id }
                 val reorder = rememberReorder(list, keys) { from, to -> store.change { b -> b.copy(exercises = b.exercises.moved(keys[from], keys[to]) { it.id }) } }
                 LazyColumn(Modifier.fillMaxSize().reorderable(reorder, enabled = sort == Sort.Manual, picked = picked), state = list,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
                     exerciseItems(shown, sort) { e ->
-                        ExerciseRow(e, sort, if (sort == Sort.Manual) Modifier.reorderItem(reorder, e.id, e.name.ifBlank { "exercise" }) else Modifier, trailing = {
-                            if (sort == Sort.Manual) Glyph(Mark.Grip, Quiet.copy(alpha = .6f), Modifier.size(22.dp).semantics { contentDescription = "Hold to drag" })
+                        ExerciseRow(e, sort, if (sort == Sort.Manual) Modifier.reorderItem(reorder, e.id, e.displayName.ifBlank { uiText("exercise", "övning") }) else Modifier, trailing = {
+                            if (sort == Sort.Manual) Glyph(Mark.Grip, Quiet.copy(alpha = .6f), Modifier.size(22.dp).semantics { contentDescription = uiText("Hold to drag", "Håll ned för att dra") })
                         }) { openExercise(e) }
                     }
-                    if (shown.isEmpty()) item(key = "none") { Text("No exercise matches. Use the plus to create it.", Modifier.padding(8.dp), color = Quiet, fontSize = 15.sp) }
+                    if (shown.isEmpty()) item(key = "none") { Text(uiText("No exercise matches. Use the plus to create it.", "Ingen övning hittades. Tryck på plus för att skapa en."), Modifier.padding(8.dp), color = Quiet, fontSize = 15.sp) }
                 }
             }
             else -> {
@@ -259,7 +262,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(key = "weeks") { WeekChart(weeks, monday) { selectWeek(it?.toString().orEmpty()) } }
-                    if (sessions.isEmpty()) item(key = "empty") { Text(if (monday == null) "Your training sessions will appear here." else "No sessions started this week.", Modifier.padding(4.dp), color = Quiet, fontSize = 15.sp) }
+                    if (sessions.isEmpty()) item(key = "empty") { Text(if (monday == null) uiText("Your training sessions will appear here.", "Här visas dina träningspass.") else uiText("No sessions started this week.", "Inga pass påbörjades den här veckan."), Modifier.padding(4.dp), color = Quiet, fontSize = 15.sp) }
                     items(sessions, key = { it.id }) { s -> ScoreCard(s, book, records, s.id == book.activeId) { openSession(s) } }
                 }
             }
@@ -268,7 +271,7 @@ fun kilos(kg: Double): String = String.format(Locale.UK, "%,d", kg.roundToLong()
 }
 
 @Composable private fun SortPills(sort: Sort, choose: (Sort) -> Unit, modifier: Modifier = Modifier) =
-    Pills(Sort.entries.map { it.name }, sort.name, modifier, label = { Sort.valueOf(it).label }) { choose(Sort.valueOf(it)) }
+    Pills(Sort.entries.map { it.name }, sort.name, modifier, label = { categoryLabel(Sort.valueOf(it).label) }) { choose(Sort.valueOf(it)) }
 
 /** Exercises in the chosen order; by body part they are grouped under a heading per part. */
 private fun LazyListScope.exerciseItems(shown: List<Exercise>, sort: Sort, row: @Composable LazyItemScope.(Exercise) -> Unit) {
@@ -276,7 +279,7 @@ private fun LazyListScope.exerciseItems(shown: List<Exercise>, sort: Sort, row: 
     shown.groupBy { it.part }.forEach { (part, list) ->
         item(key = "part-$part") {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(part, color = Sky, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(categoryLabel(part), color = Sky, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text("${list.size}", Modifier.padding(start = 8.dp), color = Quiet, fontSize = 13.sp, style = Figures)
                 HorizontalDivider(Modifier.padding(start = 10.dp).weight(1f), color = Hairline)
             }
@@ -286,13 +289,13 @@ private fun LazyListScope.exerciseItems(shown: List<Exercise>, sort: Sort, row: 
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ExerciseRow(e: Exercise, sort: Sort, modifier: Modifier = Modifier, label: String = "Records and history", trailing: @Composable RowScope.() -> Unit = {}, click: () -> Unit) {
+@Composable private fun ExerciseRow(e: Exercise, sort: Sort, modifier: Modifier = Modifier, label: String = uiText("Records and history", "Rekord och historik"), trailing: @Composable RowScope.() -> Unit = {}, click: () -> Unit) {
     Row(modifier.fillMaxWidth().clip(Soft).combinedClickable(onClickLabel = label, onLongClick = {}, hapticFeedbackEnabled = false, onClick = click)
         .heightIn(min = 58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(equipmentMark(e.equipment), Quiet, Modifier.padding(end = 12.dp).size(22.dp))
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(e.name.ifBlank { "New exercise" }, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (sort == Sort.Part) e.equipment else "${e.equipment}, ${e.part.lowercase(Locale.UK)}", color = Quiet, fontSize = 13.sp, maxLines = 1)
+            Text(e.displayName.ifBlank { uiText("New exercise", "Ny övning") }, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (sort == Sort.Part) categoryLabel(e.equipment) else "${categoryLabel(e.equipment)}, ${categoryLabel(e.part).lowercase(AppLanguage.locale)}", color = Quiet, fontSize = 13.sp, maxLines = 1)
         }
         trailing()
     }
@@ -301,22 +304,22 @@ private fun LazyListScope.exerciseItems(shown: List<Exercise>, sort: Sort, row: 
 /** Exercise names; superset partners are joined with a plus. */
 private fun names(rows: List<Occurrence>): String = buildString {
     val sets = Supersets(rows)
-    rows.forEachIndexed { i, o -> if (i > 0) append(if (sets.linked(rows[i - 1], o)) " + " else " · "); append(o.name) }
+    rows.forEachIndexed { i, o -> if (i > 0) append(if (sets.linked(rows[i - 1], o)) " + " else " · "); append(o.displayName) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun WorkoutCard(w: Workout, last: Long?, modifier: Modifier, start: () -> Unit, edit: () -> Unit) {
-    val name = w.name.ifBlank { "Untitled workout" }
-    Column(modifier.fillMaxWidth().clip(CardShape).background(Panel).combinedClickable(onClickLabel = "Start", onLongClick = {}, hapticFeedbackEnabled = false) { start() }
-        .semantics { contentDescription = "Start ${w.name}" }.padding(start = 16.dp, end = 4.dp, bottom = 12.dp)) {
+    val name = w.name.ifBlank { uiText("Untitled workout", "Namnlöst pass") }
+    Column(modifier.fillMaxWidth().clip(CardShape).background(Panel).combinedClickable(onClickLabel = uiText("Start", "Starta"), onLongClick = {}, hapticFeedbackEnabled = false) { start() }
+        .semantics { contentDescription = (if (AppLanguage.swedish) "Starta ${w.name}" else "Start ${w.name}") }.padding(start = 16.dp, end = 4.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f).padding(top = 12.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Tool(Mark.Pen, "Edit $name", Modifier.padding(top = 4.dp), tint = Quiet, action = edit)
+            Tool(Mark.Pen, (if (AppLanguage.swedish) "Redigera $name" else "Edit $name"), Modifier.padding(top = 4.dp), tint = Quiet, action = edit)
         }
-        Text(names(w.exercises).ifBlank { "No exercises yet" }, Modifier.padding(end = 12.dp), color = Quiet, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(names(w.exercises).ifBlank { uiText("No exercises yet", "Inga övningar än") }, Modifier.padding(end = 12.dp), color = Quiet, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (last != null) "Last ${shortDate(last)}" else "Not trained yet", Modifier.weight(1f), color = Quiet, fontSize = 13.sp, style = Figures)
-            Text("${w.exercises.sumOf { it.sets.size }} sets", Modifier.padding(end = 10.dp), color = Quiet, fontSize = 13.sp, style = Figures)
+            Text(if (last != null) (if (AppLanguage.swedish) "Senast ${shortDate(last)}" else "Last ${shortDate(last)}") else uiText("Not trained yet", "Aldrig tränat"), Modifier.weight(1f), color = Quiet, fontSize = 13.sp, style = Figures)
+            Text((if (AppLanguage.swedish) "${w.exercises.sumOf { it.sets.size }} set" else "${w.exercises.sumOf { it.sets.size }} sets"), Modifier.padding(end = 10.dp), color = Quiet, fontSize = 13.sp, style = Figures)
             Glyph(Mark.Go, Sky, Modifier.size(18.dp))
         }
     }
@@ -327,15 +330,15 @@ private fun names(rows: List<Occurrence>): String = buildString {
     val top = maxOf(4, weeks.maxOfOrNull { it.second } ?: 0)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Last 6 weeks", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("${weeks.sumOf { it.second }} starts", color = Quiet, fontSize = 13.sp, style = Figures)
+            Text(uiText("Last 6 weeks", "Senaste 6 veckorna"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text((if (AppLanguage.swedish) "${weeks.sumOf { it.second }} påbörjade pass" else "${weeks.sumOf { it.second }} starts"), color = Quiet, fontSize = 13.sp, style = Figures)
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             weeks.forEachIndexed { i, (monday, count) ->
                 val now = i == weeks.lastIndex
                 Column(Modifier.weight(1f).clip(Soft).background(if (selected == monday) Raised else Panel)
                     .selectable(selected == monday, role = Role.RadioButton, onClick = { select(monday) })
-                    .semantics(mergeDescendants = true) { contentDescription = "Week of ${shortDate(monday)}: $count session starts" },
+                    .semantics(mergeDescendants = true) { contentDescription = (if (AppLanguage.swedish) "Veckan som börjar ${shortDate(monday)}, $count påbörjade pass" else "Week of ${shortDate(monday)}: $count session starts") },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$count", color = when { now -> Sky; count == 0 -> Quiet; else -> Ink }, fontSize = 14.sp, style = Figures)
                     Canvas(Modifier.padding(top = 4.dp).fillMaxWidth().height(76.dp)) {
@@ -348,13 +351,13 @@ private fun names(rows: List<Occurrence>): String = buildString {
                             drawRoundRect(color, Offset(inset, y), Size(size.width - 2 * inset, plate), CornerRadius(2.dp.toPx()))
                         }
                     }
-                    Text(shortDate(monday), Modifier.padding(top = 4.dp), color = if (now) Sky else Quiet, fontSize = 11.sp, style = Figures, maxLines = 1)
+                    Text(if (AppLanguage.swedish) "${monday.dayOfMonth}/${monday.monthValue}" else shortDate(monday), Modifier.padding(top = 4.dp), color = if (now) Sky else Quiet, fontSize = 11.sp, style = Figures, maxLines = 1)
                 }
             }
         }
         if (selected != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("${shortDate(selected)} – ${shortDate(selected.plusDays(6))}", Modifier.weight(1f), color = Ink, fontSize = 14.sp)
-            QuietAction("All sessions") { select(null) }
+            QuietAction(uiText("All sessions", "Alla pass")) { select(null) }
         }
     }
 }
@@ -365,11 +368,11 @@ private fun names(rows: List<Occurrence>): String = buildString {
  */
 @Composable private fun ScoreCard(s: Session, book: Book, records: Set<String>, active: Boolean, open: () -> Unit) {
     val took = if (active) book.duration(s, ticking()) else book.duration(s)
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).clickable(onClickLabel = "Open") { open() }) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).clickable(onClickLabel = uiText("Open", "Öppna")) { open() }) {
         Column(Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(s.name.ifBlank { "Workout" }, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val (status, on) = when { active -> "In progress" to true; s.complete -> "Completed" to false; else -> "Partial" to false }
+                Text(s.name.ifBlank { uiText("Workout", "Träningspass") }, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val (status, on) = when { active -> uiText("In progress", "Pågår") to true; s.complete -> uiText("Completed", "Slutfört") to false; else -> uiText("Partial", "Delvis genomfört") to false }
                 Text(status, Modifier.clip(Tag).background(if (on) Sky else Raised).padding(horizontal = 8.dp, vertical = 3.dp),
                     color = if (on) Night else if (s.complete) Ink else Quiet, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
@@ -377,8 +380,8 @@ private fun names(rows: List<Occurrence>): String = buildString {
             s.exercises.forEach { o ->
                 val best = o.bestSet(records)
                 Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(o.name.ifBlank { "Exercise" }, Modifier.weight(1f), color = if (best == null) Quiet else Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (best != null && best.id in records) Medal(Modifier.padding(end = 6.dp).size(18.dp).semantics { contentDescription = "Personal best" })
+                    Text(o.displayName.ifBlank { uiText("Exercise", "Övning") }, Modifier.weight(1f), color = if (best == null) Quiet else Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (best != null && best.id in records) Medal(Modifier.padding(end = 6.dp).size(18.dp).semantics { contentDescription = uiText("Personal best", "Personbästa") })
                     if (best != null) SetFigure(best, Modifier.widthIn(max = 120.dp), color = if (best.id in records) Sky else Ink, size = 15.sp)
                     else Text("–", color = Quiet, fontSize = 15.sp, style = Figures)
                 }
@@ -388,7 +391,7 @@ private fun names(rows: List<Occurrence>): String = buildString {
             Glyph(Mark.Clock, Quiet, Modifier.padding(end = 6.dp).size(15.dp))
             Text(took?.let(::minutes) ?: "–", Modifier.weight(1f), color = Ink, fontSize = 13.sp, style = Figures)
             Glyph(Mark.Barbell, Quiet, Modifier.padding(end = 6.dp).size(17.dp))
-            Text("${kilos(s.lifted())} lifted", color = Ink, fontSize = 13.sp, style = Figures)
+            Text((if (AppLanguage.swedish) "${kilos(s.lifted())} lyft" else "${kilos(s.lifted())} lifted"), color = Ink, fontSize = 13.sp, style = Figures)
         }
     }
 }
@@ -402,7 +405,7 @@ private fun names(rows: List<Occurrence>): String = buildString {
     val name = if (preparing) w?.name else s?.name
     val rows = if (preparing) w?.exercises else s?.exercises
     if (name == null || rows == null) {
-        Column { Tool(Mark.Back, "Back", Modifier.padding(4.dp), action = back); Text("This workout is no longer available.", Modifier.padding(16.dp), color = Quiet) }
+        Column { Tool(Mark.Back, uiText("Back", "Tillbaka"), Modifier.padding(4.dp), action = back); Text(uiText("This workout is no longer available.", "Passet finns inte längre."), Modifier.padding(16.dp), color = Quiet) }
         return
     }
     val mode = when { preparing -> Mode.Prepare; s!!.id == book.activeId -> Mode.Live; else -> Mode.Past }
@@ -483,12 +486,12 @@ private fun names(rows: List<Occurrence>): String = buildString {
     fun removeSet(o: Occurrence, r: SetRow, at: Int) {
         editing = null
         changeOccurrence(o.id) { it.copy(sets = it.sets.filterNot { x -> x.id == r.id }) }
-        undo("Set removed") { changeOccurrence(o.id) { it.copy(sets = it.sets.toMutableList().apply { add(at.coerceAtMost(size), r) }) } }
+        undo(uiText("Set removed", "Setet har tagits bort")) { changeOccurrence(o.id) { it.copy(sets = it.sets.toMutableList().apply { add(at.coerceAtMost(size), r) }) } }
     }
     fun removeExercise(o: Occurrence, at: Int) {
         if (o.sets.any { it.id == editing?.setId }) editing = null
         changeRows { list -> list.filterNot { it.id == o.id } }
-        undo("${o.name} removed") { changeRows { list -> list.toMutableList().apply { add(at.coerceAtMost(size), o) } } }
+        undo((if (AppLanguage.swedish) "${o.displayName} har tagits bort" else "${o.displayName} removed")) { changeRows { list -> list.toMutableList().apply { add(at.coerceAtMost(size), o) } } }
     }
     fun toggleLink(target: Occurrence) {
         val from = source ?: return
@@ -499,27 +502,27 @@ private fun names(rows: List<Occurrence>): String = buildString {
         store.change { if (preparing) it.copy(workouts = it.workouts.filterNot { x -> x.id == selected }) else it.copy(sessions = it.sessions.filterNot { x -> x.id == selected }, activeId = it.activeId.takeUnless { a -> a == selected }) }
         deleted()
         val active = book.activeId
-        undo(when (mode) { Mode.Prepare -> "Workout deleted"; Mode.Live -> "Session cancelled"; Mode.Past -> "Session deleted" }) {
+        undo(when (mode) { Mode.Prepare -> uiText("Workout deleted", "Passet har tagits bort"); Mode.Live -> uiText("Session cancelled", "Passet har avbrutits"); Mode.Past -> uiText("Session deleted", "Passet har tagits bort") }) {
             store.change { if (w != null) it.copy(workouts = it.workouts + w) else it.copy(sessions = it.sessions + s!!, activeId = active) }
         }
     }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tool(Mark.Back, "Back", action = back)
-            TitleField(name, ::rename, "Workout name", Modifier.weight(1f).focusRequester(requester))
+            Tool(Mark.Back, uiText("Back", "Tillbaka"), action = back)
+            TitleField(name, ::rename, uiText("Workout name", "Passets namn"), Modifier.weight(1f).focusRequester(requester))
             if (mode == Mode.Live && book.rest) s?.lastCompleted?.let { RestChip(it, Modifier.padding(start = 6.dp)) }
             Box {
-                Tool(Mark.Plate, "Workout settings", tint = Quiet) { menu = true }
+                Tool(Mark.Plate, uiText("Workout settings", "Passinställningar"), tint = Quiet) { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = Soft, containerColor = Raised) {
-                    MenuItem(if (exports.busy) "Export in progress…" else "Print-friendly PDF", enabled = !exports.busy) {
+                    MenuItem(if (exports.busy) uiText("Export in progress…", "Exporterar…") else uiText("Print-friendly PDF", "Utskriftsvänlig PDF"), enabled = !exports.busy) {
                         menu = false
                         exports.save(if (preparing) workoutExport(w!!) else sessionExport(book, s!!))
                     }
-                    if (mode == Mode.Live) MenuItem("Rest timer", trailing = {
+                    if (mode == Mode.Live) MenuItem(uiText("Rest timer", "Vilotimer"), trailing = {
                         Switch(book.rest, { store.change { b -> b.copy(rest = !b.rest) } }, colors = SwitchDefaults.colors(checkedTrackColor = Sky, checkedThumbColor = Night))
                     }) { store.change { b -> b.copy(rest = !b.rest) } }
-                    MenuItem(when (mode) { Mode.Prepare -> "Delete workout"; Mode.Live -> "Cancel session"; Mode.Past -> "Delete session" }, danger = true, onClick = ::delete)
+                    MenuItem(when (mode) { Mode.Prepare -> uiText("Delete workout", "Ta bort pass"); Mode.Live -> uiText("Cancel session", "Avbryt pass"); Mode.Past -> uiText("Delete session", "Ta bort pass") }, danger = true, onClick = ::delete)
                 }
             }
         }
@@ -529,14 +532,14 @@ private fun names(rows: List<Occurrence>): String = buildString {
                 val done = s.exercises.sumOf { it.sets.count { r -> r.done } }; val total = s.exercises.sumOf { it.sets.size }
                 if (mode == Mode.Live) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RevLights(s.exercises.map { o -> o.sets.map { it.done } }, Modifier.weight(1f).semantics { contentDescription = "$done of $total sets done" })
+                        RevLights(s.exercises.map { o -> o.sets.map { it.done } }, Modifier.weight(1f).semantics { contentDescription = (if (AppLanguage.swedish) "$done av $total set klara" else "$done of $total sets done") })
                         Text("$done/$total", Modifier.padding(start = 10.dp), color = Sky, fontSize = 14.sp, style = Figures)
                     }
                     Text(date(s.started), Modifier.padding(top = 4.dp), color = Quiet, fontSize = 12.sp, style = Figures)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(date(s.started), Modifier.weight(1f), color = Quiet, fontSize = 13.sp, style = Figures)
-                        Text(if (s.complete) "Completed" else "Partial", color = if (s.complete) Ink else Quiet, fontSize = 13.sp)
+                        Text(if (s.complete) uiText("Completed", "Slutfört") else uiText("Partial", "Delvis genomfört"), color = if (s.complete) Ink else Quiet, fontSize = 13.sp)
                     }
                     HudRule(Modifier.padding(top = 6.dp))
                 }
@@ -546,8 +549,8 @@ private fun names(rows: List<Occurrence>): String = buildString {
             val color = linkColor(supersets.index(source) ?: supersets.count)
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp).clip(Soft).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(Mark.Link, color, Modifier.padding(end = 10.dp).size(20.dp))
-                Text("Tap exercises to superset with ${source.name}", Modifier.weight(1f), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
-                QuietAction("Done") { linking = null }
+                Text((if (AppLanguage.swedish) "Välj övningar för ett superset med ${source.displayName}" else "Tap exercises to superset with ${source.displayName}"), Modifier.weight(1f), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
+                QuietAction(uiText("Done", "Klar")) { linking = null }
             }
         }
         val list = savedList("session-$selected")
@@ -555,34 +558,34 @@ private fun names(rows: List<Occurrence>): String = buildString {
         val picked = pickedFeedback()
         LazyColumn(Modifier.fillMaxSize().reorderable(reorder, enabled = editing == null && linking == null, picked = picked), state = list,
             contentPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (rows.isEmpty()) item(key = "empty") { Text("Add your first exercise.", Modifier.padding(12.dp), color = Quiet, fontSize = 15.sp) }
+            if (rows.isEmpty()) item(key = "empty") { Text(uiText("Add your first exercise.", "Lägg till din första övning."), Modifier.padding(12.dp), color = Quiet, fontSize = 15.sp) }
             itemsIndexed(rows, key = { _, o -> o.id }) { index, o ->
                 val index0 = supersets.index(o)
                 val link = Link(supersets.tag(o), index0?.let(::linkColor), supersets.linked(rows.getOrNull(index - 1), o), supersets.linked(o, rows.getOrNull(index + 1)))
                 val linkState = source?.let { from ->
-                    Linking(source = from.id == o.id, joined = from.group != null && from.group == o.group, color = linkColor(supersets.index(from) ?: supersets.count), sourceName = from.name)
+                    Linking(source = from.id == o.id, joined = from.group != null && from.group == o.group, color = linkColor(supersets.index(from) ?: supersets.count), sourceName = from.displayName)
                 }
                 ExerciseCard(o, rows.ordinal(o), mode, book, history, editing, records, link, linkState, canLink = rows.size >= 2,
-                    modifier = Modifier.reorderItem(reorder, o.id, o.name),
+                    modifier = Modifier.reorderItem(reorder, o.id, o.displayName),
                     open = { openExercise(o.exerciseId) }, replace = { editing = null; choose(o.id) }, remove = { removeExercise(o, index) },
                     startLink = { editing = null; linking = o.id }, leaveLink = { changeRows { it.unlinked(o.id) } }, toggleLink = { toggleLink(o) }, endLink = { linking = null },
                     adjust = { row, field -> openEditor(o, row, field) }, value = { row, field, v -> setValue(o, row, field, v) }, close = { editing = null },
                     useLast = { row, last -> useLast(o, row, last) }, toggle = { r -> toggle(o, r) }, addSet = { addSet(o) }, removeSet = { r, at -> removeSet(o, r, at) })
             }
-            item(key = "add") { AddAction("Add exercise", Mark.Dumbbell) { editing = null; linking = null; choose(null) } }
+            item(key = "add") { AddAction(uiText("Add exercise", "Lägg till övning"), Mark.Dumbbell) { editing = null; linking = null; choose(null) } }
             item(key = "primary") {
                 Column(Modifier.padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (mode) {
                         Mode.Prepare -> {
                             val ready = rows.isNotEmpty() && name.isNotBlank()
-                            PrimaryBar("Start workout", enabled = ready) { start(w!!) }
-                            if (!ready) Text("A name and an exercise are needed to start.", Modifier.padding(top = 8.dp, start = 4.dp), color = Quiet, fontSize = 14.sp)
+                            PrimaryBar(uiText("Start workout", "Starta pass"), enabled = ready) { start(w!!) }
+                            if (!ready) Text(uiText("A name and an exercise are needed to start.", "Ange ett namn och lägg till en övning för att starta."), Modifier.padding(top = 8.dp, start = 4.dp), color = Quiet, fontSize = 14.sp)
                         }
                         Mode.Live -> {
-                            PrimaryBar(if (s!!.complete) "Finish workout" else "End & keep partial") { editing = null; store.change { it.ended() }; ended() }
-                            QuietAction("Cancel session", Modifier.padding(top = 6.dp), color = Danger, action = ::delete)
+                            PrimaryBar(if (s!!.complete) uiText("Finish workout", "Slutför pass") else uiText("End & keep partial", "Avsluta och spara det du gjort")) { editing = null; store.change { it.ended() }; ended() }
+                            QuietAction(uiText("Cancel session", "Avbryt pass"), Modifier.padding(top = 6.dp), color = Danger, action = ::delete)
                         }
-                        Mode.Past -> PrimaryBar("Train again") { again(s!!) }
+                        Mode.Past -> PrimaryBar(uiText("Train again", "Träna igen")) { again(s!!) }
                     }
                 }
             }
@@ -600,24 +603,24 @@ private fun names(rows: List<Occurrence>): String = buildString {
                                 done: () -> Unit, pick: (Exercise) -> Unit, custom: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tool(Mark.Back, "Back", action = done)
-            Text(if (target != null) "Replace ${target.name}" else "Add exercise", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (target == null) QuietAction("Done", action = done)
+            Tool(Mark.Back, uiText("Back", "Tillbaka"), action = done)
+            Text(if (target != null) (if (AppLanguage.swedish) "Byt ut ${target.displayName}" else "Replace ${target.displayName}") else uiText("Add exercise", "Lägg till övning"), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (target == null) QuietAction(uiText("Done", "Klar"), action = done)
         }
-        SearchField(query, setQuery, "Find or create an exercise", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        SearchField(query, setQuery, uiText("Find or create an exercise", "Sök eller skapa en övning"), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         SortPills(sort, setSort, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
-            exerciseItems(book.exercises.filter { e -> e.name.contains(query, true) && (target == null || e.id == target.exerciseId || rows.none { it.exerciseId == e.id }) }.ordered(sort), sort) { e ->
+            exerciseItems(book.exercises.filter { e -> e.displayName.contains(query, true) && (target == null || e.id == target.exerciseId || rows.none { it.exerciseId == e.id }) }.ordered(sort), sort) { e ->
                 val picked = rows.any { it.exerciseId == e.id }
                 ExerciseRow(e, sort, modifier = if (target == null) Modifier.semantics {
                     role = Role.Checkbox
                     toggleableState = if (picked) ToggleableState.On else ToggleableState.Off
-                } else Modifier, label = if (target != null) "Replace with ${e.name}" else if (picked) "Remove ${e.name}" else "Add ${e.name}", trailing = {
-                    if (target?.exerciseId == e.id) Text("Current", color = Quiet, fontSize = 14.sp)
+                } else Modifier, label = if (target != null) (if (AppLanguage.swedish) "Byt till ${e.displayName}" else "Replace with ${e.displayName}") else if (picked) (if (AppLanguage.swedish) "Ta bort ${e.displayName}" else "Remove ${e.displayName}") else (if (AppLanguage.swedish) "Lägg till ${e.displayName}" else "Add ${e.displayName}"), trailing = {
+                    if (target?.exerciseId == e.id) Text(uiText("Current", "Nuvarande"), color = Quiet, fontSize = 14.sp)
                     else if (target == null && picked) Glyph(Mark.Check, Sky, Modifier.padding(horizontal = 12.dp).size(22.dp))
                 }) { pick(e) }
             }
-            item(key = "custom") { AddAction("Custom exercise", Mark.Plus, Modifier.padding(top = 8.dp), description = "Create exercise", action = custom) }
+            item(key = "custom") { AddAction(uiText("Custom exercise", "Egen övning"), Mark.Plus, Modifier.padding(top = 8.dp), description = uiText("Create exercise", "Skapa övning"), action = custom) }
         }
     }
 }

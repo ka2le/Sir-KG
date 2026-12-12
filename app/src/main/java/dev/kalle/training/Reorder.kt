@@ -104,8 +104,8 @@ fun Modifier.reorderable(state: ReorderState, enabled: Boolean = true, picked: (
         .then(if (lifted) Modifier.clip(CardShape).background(Raised).border(1.5.dp, Sky, CardShape) else Modifier)
         .semantics {
             customActions = listOf(
-                CustomAccessibilityAction("Move $label up") { state.moveBy(key, -1); true },
-                CustomAccessibilityAction("Move $label down") { state.moveBy(key, 1); true })
+                CustomAccessibilityAction((if (AppLanguage.swedish) "Flytta upp $label" else "Move $label up")) { state.moveBy(key, -1); true },
+                CustomAccessibilityAction((if (AppLanguage.swedish) "Flytta ned $label" else "Move $label down")) { state.moveBy(key, 1); true })
         }
 }
 

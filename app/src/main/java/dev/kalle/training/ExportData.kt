@@ -21,21 +21,21 @@ data class TrainingExport(
 )
 
 fun historyExport(book: Book, monday: LocalDate?, format: ExportFormat): TrainingExport {
-    val period = monday?.let { "$it to ${it.plusDays(6)}" }
+    val period = monday?.let { (if (AppLanguage.swedish) "$it till ${it.plusDays(6)}" else "$it to ${it.plusDays(6)}") }
     return TrainingExport(
-        "Training history" + (period?.let { " - $it" } ?: " - All sessions"),
+        uiText("Training history", "Träningshistorik") + (period?.let { " - $it" } ?: uiText(" - All sessions", " – Alla pass")),
         "training-history-${monday ?: "all"}.${format.extension}",
         book.copy(exercises = emptyList(), workouts = emptyList(), sessions = book.sessionsInWeek(monday)), format
     )
 }
 
 fun workoutExport(workout: Workout): TrainingExport = TrainingExport(
-    workout.name.ifBlank { "Workout" }, "${exportFilename(workout.name)}.pdf",
+    workout.name.ifBlank { uiText("Workout", "Träningspass") }, "${exportFilename(workout.name)}.pdf",
     Book(exercises = emptyList(), workouts = listOf(workout)), ExportFormat.Pdf
 )
 
 fun sessionExport(book: Book, session: Session): TrainingExport = TrainingExport(
-    session.name.ifBlank { "Workout" }, "${exportFilename(session.name)}-${Instant.ofEpochMilli(session.started).atZone(ZoneId.systemDefault()).toLocalDate()}.pdf",
+    session.name.ifBlank { uiText("Workout", "Träningspass") }, "${exportFilename(session.name)}-${Instant.ofEpochMilli(session.started).atZone(ZoneId.systemDefault()).toLocalDate()}.pdf",
     book.copy(exercises = emptyList(), workouts = emptyList(), sessions = listOf(session)), ExportFormat.Pdf
 )
 
@@ -83,19 +83,19 @@ internal fun TrainingExport.printWorkouts(zone: ZoneId = ZoneId.systemDefault())
     fun exercises(rows: List<Occurrence>, plan: Boolean): List<PrintExercise> {
         val groups = Supersets(rows)
         return rows.map { o -> PrintExercise(
-            listOfNotNull(groups.tag(o), o.name.ifBlank { "Unnamed exercise" }).joinToString("  "), o.equipment,
+            listOfNotNull(groups.tag(o), o.displayName.ifBlank { uiText("Unnamed exercise", "Namnlös övning") }).joinToString("  "), categoryLabel(o.equipment),
             o.sets.mapIndexed { i, r -> listOf(
-                (i + 1).toString(), r.exportWeight().ifBlank { "-" }, r.count()?.toString() ?: r.reps.ifBlank { "-" },
-                if (plan) "" else if (r.done && r.valid()) "Done" else if (r.done) "Invalid" else "-"
+                (i + 1).toString(), r.exportWeight().decimalLabel().ifBlank { "-" }, r.count()?.toString() ?: r.reps.ifBlank { "-" },
+                if (plan) "" else if (r.done && r.valid()) uiText("Done", "Klar") else if (r.done) uiText("Invalid", "Ogiltigt") else "-"
             ) }
         ) }
     }
-    return book.workouts.map { PrintWorkout(it.name.ifBlank { "Workout" }, "Workout plan", "", exercises(it.exercises, true)) } +
+    return book.workouts.map { PrintWorkout(it.name.ifBlank { uiText("Workout", "Träningspass") }, uiText("Workout plan", "Träningsprogram"), "", exercises(it.exercises, true)) } +
         book.sessions.map { s ->
-            val started = Instant.ofEpochMilli(s.started).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm XXX", Locale.UK))
+            val started = Instant.ofEpochMilli(s.started).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm XXX", AppLanguage.locale))
             val duration = book.duration(s, captured)?.let { "${it / 60_000} min" }
-            val volume = "${number(s.lifted())} kg lifted"
-            PrintWorkout(s.name.ifBlank { "Workout" }, "$started  |  ${book.exportStatus(s)}",
+            val volume = (if (AppLanguage.swedish) "${number(s.lifted()).decimalLabel()} kg lyft" else "${number(s.lifted())} kg lifted")
+            PrintWorkout(s.name.ifBlank { uiText("Workout", "Träningspass") }, "$started  |  ${categoryLabel(book.exportStatus(s))}",
                 listOfNotNull(duration, volume).joinToString("  |  "), exercises(s.exercises, false))
         }
 }

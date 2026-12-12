@@ -270,7 +270,7 @@ fun checkPath(u: Float) = Path().apply {
     var help by remember { mutableStateOf(false) }
     LaunchedEffect(help) { if (help) { delay(1800); help = false } }
     Box(modifier.size(48.dp).clip(Soft)
-        .combinedClickable(onClickLabel = label, onLongClickLabel = "Show name", onLongClick = { help = true }, onClick = action)
+        .combinedClickable(onClickLabel = label, onLongClickLabel = uiText("Show name", "Visa namn"), onLongClick = { help = true }, onClick = action)
         .semantics { contentDescription = label; role = Role.Button }, contentAlignment = Alignment.Center) {
         Glyph(mark, tint, Modifier.size(glyph))
         if (help) Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -140), onDismissRequest = { help = false }) {
@@ -291,7 +291,7 @@ fun checkPath(u: Float) = Path().apply {
 
 /** 18kg×4: the number in full, the unit and the times sign quieter, the reps in full. */
 fun figure(kg: String, reps: String, color: Color = Ink, quiet: Color = color.copy(alpha = .62f)): AnnotatedString = buildAnnotatedString {
-    withStyle(SpanStyle(color = color)) { append(kg) }
+    withStyle(SpanStyle(color = color)) { append(kg.decimalLabel()) }
     withStyle(SpanStyle(color = quiet, fontSize = .74.em)) { append("kg") }
     withStyle(SpanStyle(color = quiet)) { append("×") }
     withStyle(SpanStyle(color = color)) { append(reps) }
@@ -393,7 +393,7 @@ private val PrimaryShape = hud(16.dp, 4.dp)
             } else Modifier).selectable(on, role = Role.Tab) { choose(tab) },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 if (on) Glyph(Mark.Bow, Sky, Modifier.padding(end = 6.dp).size(16.dp))
-                Text(tab, color = if (on) Ink else Quiet, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                Text(tabLabel(tab), color = if (on) Ink else Quiet, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
@@ -412,7 +412,7 @@ fun clock(millis: Long): String {
 /** Time since the last completed set; informational only. */
 @Composable fun RestChip(since: Long, modifier: Modifier = Modifier) {
     val time = clock(ticking() - since)
-    Row(modifier.clip(Tag).background(Raised).semantics(mergeDescendants = true) { contentDescription = "Rest $time" }.padding(start = 9.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
+    Row(modifier.clip(Tag).background(Raised).semantics(mergeDescendants = true) { contentDescription = (if (AppLanguage.swedish) "Vila $time" else "Rest $time") }.padding(start = 9.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Glyph(Mark.Clock, Sky, Modifier.padding(end = 6.dp).size(15.dp))
         Text(time, color = Sky, fontSize = 15.sp, style = Figures, maxLines = 1)

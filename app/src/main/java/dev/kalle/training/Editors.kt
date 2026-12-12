@@ -80,7 +80,7 @@ private class Columns(total: Dp, check: Boolean) {
     toggle: (SetRow) -> Unit, addSet: () -> Unit, removeSet: (SetRow, Int) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val title = o.name.ifBlank { "Exercise" }
+    val title = o.displayName.ifBlank { uiText("Exercise", "Övning") }
     val finished = mode != Mode.Prepare && o.sets.isNotEmpty() && o.sets.all { it.done }
     val rail = link.color
     val outline = when { linking?.source == true -> linking.color; linking?.joined == true -> linking.color.copy(alpha = .6f); else -> null }
@@ -105,8 +105,8 @@ private class Columns(total: Dp, check: Boolean) {
                         Text(tag, Modifier.padding(end = 8.dp).clip(Tag).background(rail ?: Sky).padding(horizontal = 6.dp, vertical = 2.dp),
                             color = Night, fontSize = 12.sp, style = Figures, maxLines = 1)
                     }
-                    if (finished) Glyph(Mark.Check, Sky, Modifier.padding(end = 6.dp).size(14.dp).semantics { contentDescription = "All sets done" })
-                    Text(title, Modifier.weight(1f).clip(Soft).clickable(onClickLabel = "Records and history", onClick = open).padding(vertical = 10.dp),
+                    if (finished) Glyph(Mark.Check, Sky, Modifier.padding(end = 6.dp).size(14.dp).semantics { contentDescription = uiText("All sets done", "Alla set klara") })
+                    Text(title, Modifier.weight(1f).clip(Soft).clickable(onClickLabel = uiText("Records and history", "Rekord och historik"), onClick = open).padding(vertical = 10.dp),
                         color = if (finished) Ink.copy(alpha = .75f) else Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("kg", Modifier.padding(start = 4.dp, end = 12.dp), color = Quiet, fontSize = 13.sp)
                 }
@@ -138,7 +138,7 @@ private class Columns(total: Dp, check: Boolean) {
                 }
             }
         }
-        AddAction("Set", Mark.Plus, description = "Add a set to $title", action = addSet)
+        AddAction("Set", Mark.Plus, description = (if (AppLanguage.swedish) "Lägg till ett set i $title" else "Add a set to $title"), action = addSet)
     }
 }
 
@@ -146,9 +146,9 @@ private class Columns(total: Dp, check: Boolean) {
 @Composable private fun Trailing(title: String, linking: Linking?, menu: Boolean, show: (Boolean) -> Unit, linked: Boolean, canLink: Boolean,
                                  replace: () -> Unit, open: () -> Unit, remove: () -> Unit, startLink: () -> Unit, leaveLink: () -> Unit, toggleLink: () -> Unit, endLink: () -> Unit) {
     when {
-        linking?.source == true -> Tool(Mark.Link, "Finish linking $title", tint = linking.color, action = endLink)
+        linking?.source == true -> Tool(Mark.Link, (if (AppLanguage.swedish) "Slutför kopplingen för $title" else "Finish linking $title"), tint = linking.color, action = endLink)
         linking != null -> {
-            val label = if (linking.joined) "Unlink $title from ${linking.sourceName}" else "Superset $title with ${linking.sourceName}"
+            val label = if (linking.joined) (if (AppLanguage.swedish) "Koppla loss $title från ${linking.sourceName}" else "Unlink $title from ${linking.sourceName}") else (if (AppLanguage.swedish) "Kombinera $title med ${linking.sourceName} i ett superset" else "Superset $title with ${linking.sourceName}")
             Box(Modifier.size(48.dp).clip(Soft).toggleable(linking.joined, role = Role.Checkbox, onValueChange = { toggleLink() }).semantics { contentDescription = label },
                 contentAlignment = Alignment.Center) {
                 Box(Modifier.size(38.dp).clip(Tag).background(if (linking.joined) linking.color else Raised), contentAlignment = Alignment.Center) {
@@ -157,13 +157,13 @@ private class Columns(total: Dp, check: Boolean) {
             }
         }
         else -> Box {
-            Tool(Mark.Plate, "$title settings", tint = Quiet) { show(true) }
+            Tool(Mark.Plate, (if (AppLanguage.swedish) "Inställningar för $title" else "$title settings"), tint = Quiet) { show(true) }
             DropdownMenu(menu, { show(false) }, shape = Soft, containerColor = Raised) {
-                if (canLink) MenuItem(if (linked) "Superset: add or remove…" else "Superset with…") { show(false); startLink() }
-                if (linked) MenuItem("Leave superset") { show(false); leaveLink() }
-                MenuItem("Replace exercise") { show(false); replace() }
-                MenuItem("Records & history") { show(false); open() }
-                MenuItem("Remove from workout", danger = true) { show(false); remove() }
+                if (canLink) MenuItem(if (linked) uiText("Superset: add or remove…", "Ändra superset…") else uiText("Superset with…", "Superset med…")) { show(false); startLink() }
+                if (linked) MenuItem(uiText("Leave superset", "Lämna superset")) { show(false); leaveLink() }
+                MenuItem(uiText("Replace exercise", "Byt övning")) { show(false); replace() }
+                MenuItem(uiText("Records & history", "Rekord och historik")) { show(false); open() }
+                MenuItem(uiText("Remove from workout", "Ta bort från passet"), danger = true) { show(false); remove() }
             }
         }
     }
@@ -186,11 +186,11 @@ private class Columns(total: Dp, check: Boolean) {
     val past = abs(drag.value) > width * .4f
     LaunchedEffect(past) { if (past) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     Box(Modifier.fillMaxWidth().height(RowHeight).onSizeChanged { width = it.width.toFloat() }.semantics {
-        customActions = listOf(CustomAccessibilityAction("Delete set $position") { delete(); true })
+        customActions = listOf(CustomAccessibilityAction((if (AppLanguage.swedish) "Ta bort set $position" else "Delete set $position")) { delete(); true })
     }) {
         if (drag.value != 0f) Row(Modifier.matchParentSize().clip(PlateShape).background(if (past) Color(0xFFE0544B) else Brake),
             horizontalArrangement = if (drag.value < 0) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-            Text("Delete", Modifier.padding(horizontal = 20.dp), color = Ink, fontSize = 16.sp, fontWeight = if (past) FontWeight.Bold else FontWeight.SemiBold)
+            Text(uiText("Delete", "Ta bort"), Modifier.padding(horizontal = 20.dp), color = Ink, fontSize = 16.sp, fontWeight = if (past) FontWeight.Bold else FontWeight.SemiBold)
         }
         Row(Modifier.fillMaxSize().offset { IntOffset(drag.value.roundToInt(), 0) }
             .pointerInput(row.id) {
@@ -209,23 +209,23 @@ private class Columns(total: Dp, check: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(Gap), verticalAlignment = Alignment.CenterVertically) {
             LastCell(last, done, Modifier.width(LastWidth)) { useLast(it) }
             Box(Modifier.width(c.weight)) {
-                ValueCell(row.weight, active == Field.Weight, done, "Weight, set $position: ${row.weight.ifBlank { "empty" }} kg", Modifier.fillMaxWidth(), { adjust(Field.Weight) }, automatic = !row.manualWeight) { plate ->
+                ValueCell(row.weight.decimalLabel(), active == Field.Weight, done, (if (AppLanguage.swedish) "Vikt, set $position: ${row.weight.decimalLabel().ifBlank { "tomt" }} kg" else "Weight, set $position: ${row.weight.ifBlank { "empty" }} kg"), Modifier.fillMaxWidth(), { adjust(Field.Weight) }, automatic = !row.manualWeight) { plate ->
                     WeightTape(row, o, book, last, plate, value, remove, close)
                 }
-                if (record) Medal(Modifier.align(Alignment.TopStart).offset((-8).dp, (-5).dp).zIndex(1f).size(20.dp).semantics { contentDescription = "Personal best" })
+                if (record) Medal(Modifier.align(Alignment.TopStart).offset((-8).dp, (-5).dp).zIndex(1f).size(20.dp).semantics { contentDescription = uiText("Personal best", "Personbästa") })
             }
-            ValueCell(row.reps, active == Field.Reps, done, "Reps, set $position: ${row.reps.ifBlank { "empty" }}", Modifier.width(c.reps), { adjust(Field.Reps) }, automatic = !row.manualReps) { plate ->
+            ValueCell(row.reps, active == Field.Reps, done, (if (AppLanguage.swedish) "Repetitioner, set $position: ${row.reps.ifBlank { "tomt" }}" else "Reps, set $position: ${row.reps.ifBlank { "empty" }}"), Modifier.width(c.reps), { adjust(Field.Reps) }, automatic = !row.manualReps) { plate ->
                 RepsTape(row, o, book, last, plate, value, remove, close)
             }
-            if (mode != Mode.Prepare) SetCheck(row.done, "Complete set ${row.spoken()}", toggle)
+            if (mode != Mode.Prepare) SetCheck(row.done, (if (AppLanguage.swedish) "Markera setet som klart, ${row.spoken()}" else "Complete set ${row.spoken()}"), toggle)
         }
     }
 }
 
 /** Last time at this set position as 18kg×4. Tap it to use those values again. */
 @Composable private fun LastCell(last: SetRow?, done: Boolean, modifier: Modifier, use: (SetRow) -> Unit) {
-    Box(modifier.fillMaxHeight().then(if (last != null) Modifier.clip(PlateShape).clickable(onClickLabel = "Use last time's values") { use(last) }
-        .semantics { contentDescription = "Last time ${last.spoken()}" } else Modifier).padding(start = 2.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.fillMaxHeight().then(if (last != null) Modifier.clip(PlateShape).clickable(onClickLabel = uiText("Use last time's values", "Använd förra passets värden")) { use(last) }
+        .semantics { contentDescription = (if (AppLanguage.swedish) "Förra gången ${last.spoken()}" else "Last time ${last.spoken()}") } else Modifier).padding(start = 2.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
         if (last != null) SetFigure(last, color = if (done) Quiet.copy(alpha = .7f) else Quiet, size = 15.sp, min = 10.sp)
     }
 }
@@ -238,7 +238,7 @@ private class Columns(total: Dp, check: Boolean) {
     Box(modifier.height(RowHeight).onSizeChanged { plate = with(density) { it.width.toDp() } }) {
         Box(Modifier.matchParentSize().clip(PlateShape).background(when { active -> Raised; done -> Color.Transparent; else -> Raised.copy(alpha = .6f) })
             .then(if (active) Modifier.border(2.dp, Sky, PlateShape) else Modifier)
-            .clickable(onClickLabel = "Adjust", onClick = click).semantics { contentDescription = description }.padding(horizontal = 12.dp),
+            .clickable(onClickLabel = uiText("Adjust", "Justera"), onClick = click).semantics { contentDescription = description }.padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterEnd) {
             // Large font sizes on a narrow phone shrink the number rather than clip it.
             BasicText(if (empty) "–" else text, style = Figures.copy(color = when { empty -> Quiet; done -> Sky; automatic -> Ink.copy(alpha = .84f); else -> Ink }, fontSize = 22.sp), maxLines = 1, softWrap = false,
@@ -271,7 +271,7 @@ private class Columns(total: Dp, check: Boolean) {
     val labels = remember(values) { values.map { java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() } }
     ValueTape(labels, values.nearest(row.load() ?: 0.0), row.weight,
         TapeMarks(lastKg?.let { v -> values.indexOf(v) }?.takeIf { it >= 0 }, best?.let { v -> values.indexOf(v) }?.takeIf { it >= 0 }),
-        level = { i -> val v = values[i]; if (v % 5.0 == 0.0) 2 else if (v % 1.0 == 0.0) 1 else 0 }, description = "Weight in kg", plateWidth = plate,
+        level = { i -> val v = values[i]; if (v % 5.0 == 0.0) 2 else if (v % 1.0 == 0.0) 1 else 0 }, description = uiText("Weight in kg", "Vikt i kg"), plateWidth = plate,
         remove = remove, dismiss = close, type = set) { i -> set(labels[i]) }
 }
 
@@ -286,7 +286,7 @@ private class Columns(total: Dp, check: Boolean) {
     val labels = remember(values) { values.map { it.toString() } }
     ValueTape(labels, values.nearestCount(row.count() ?: 8), row.reps,
         TapeMarks(lastReps?.let { v -> values.indexOf(v) }?.takeIf { it >= 0 }, bestReps?.let { v -> values.indexOf(v) }?.takeIf { it >= 0 }),
-        level = { i -> if (values[i] % 5 == 0) 2 else 1 }, description = "Repetitions", plateWidth = plate,
+        level = { i -> if (values[i] % 5 == 0) 2 else 1 }, description = uiText("Repetitions", "Repetitioner"), plateWidth = plate,
         remove = remove, dismiss = close, type = set, decimal = false) { i -> set(values[i].toString()) }
 }
 
@@ -302,37 +302,37 @@ private class Columns(total: Dp, check: Boolean) {
     LaunchedEffect(focusNew) { if (focusNew && e != null) { requester.requestFocus(); focused() } }
     Column(Modifier.fillMaxSize().verticalScroll(savedScroll("exercise-$exercise"))) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tool(Mark.Back, "Back", action = back)
-            if (e != null) TitleField(e.name, { edit(e.copy(name = it)) }, "Exercise name", Modifier.weight(1f).focusRequester(requester), size = 24.sp)
-            else Text(historic?.name ?: "Exercise", Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Tool(Mark.Back, uiText("Back", "Tillbaka"), action = back)
+            if (e != null) TitleField(e.displayName, { edit(e.copy(name = it)) }, uiText("Exercise name", "Övningens namn"), Modifier.weight(1f).focusRequester(requester), size = 24.sp)
+            else Text(historic?.displayName ?: uiText("Exercise", "Övning"), Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         }
         HudRule(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (e != null) {
-                Pills(equipment, e.equipment) { edit(e.copy(equipment = it)) }
-                Pills(parts, e.part) { edit(e.copy(part = it)) }
+                Pills(equipment, e.equipment, label = ::categoryLabel) { edit(e.copy(equipment = it)) }
+                Pills(parts, e.part, label = ::categoryLabel) { edit(e.copy(part = it)) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RecordTile("Heaviest", best.heaviest?.let { number(it.set.load()!!) }, best.heaviest, Modifier.weight(1f))
-                RecordTile("Set volume", best.volume?.let { number(it.set.load()!! * it.set.count()!!) }, best.volume, Modifier.weight(1f))
-                RecordTile("Est. 1RM", best.estimate?.let { number(it.set.estimate()) }, best.estimate, Modifier.weight(1f))
+                RecordTile(uiText("Heaviest", "Tyngst"), best.heaviest?.let { number(it.set.load()!!).decimalLabel() }, best.heaviest, Modifier.weight(1f))
+                RecordTile(uiText("Set volume", "Volym per set"), best.volume?.let { number(it.set.load()!! * it.set.count()!!).decimalLabel() }, best.volume, Modifier.weight(1f))
+                RecordTile(uiText("Est. 1RM", "Beräknat 1RM"), best.estimate?.let { number(it.set.estimate()).decimalLabel() }, best.estimate, Modifier.weight(1f))
             }
-            Text("Estimated 1RM uses Epley: kg × (1 + reps ÷ 30). A single rep counts its actual load.", color = Quiet, fontSize = 13.sp, lineHeight = 18.sp)
-            Text("History", Modifier.padding(top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (records.isEmpty()) Text("Completed sets appear here, one per row.", color = Quiet, fontSize = 15.sp)
+            Text(uiText("Estimated 1RM uses Epley: kg × (1 + reps ÷ 30). A single rep counts its actual load.", "1RM beräknas med Epleys formel, kg × (1 + reps ÷ 30). Vid en repetition används den faktiska vikten."), color = Quiet, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(tabLabel("History"), Modifier.padding(top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            if (records.isEmpty()) Text(uiText("Completed sets appear here, one per row.", "Här visas genomförda set, ett per rad."), color = Quiet, fontSize = 15.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 records.groupBy { it.session.id }.forEach { (_, list) ->
                     val s = list.first().session
-                    Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).clickable(onClickLabel = "Open session") { open(s) }.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).clickable(onClickLabel = uiText("Open session", "Öppna pass")) { open(s) }.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(shortDate(s.started), Modifier.padding(end = 10.dp), color = Sky, fontSize = 13.sp, style = Figures)
-                            Text(s.name.ifBlank { "Workout" }, Modifier.weight(1f), color = Quiet, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.name.ifBlank { uiText("Workout", "Träningspass") }, Modifier.weight(1f), color = Quiet, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         list.forEach { r ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Set ${r.occurrence.sets.indexOfFirst { it.id == r.set.id } + 1}", Modifier.width(56.dp), color = Quiet, fontSize = 13.sp)
                                 SetFigure(r.set, Modifier.weight(1f), size = 17.sp)
-                                if (r.set.id in holders) Medal(Modifier.size(18.dp).semantics { contentDescription = "Personal best" })
+                                if (r.set.id in holders) Medal(Modifier.size(18.dp).semantics { contentDescription = uiText("Personal best", "Personbästa") })
                             }
                         }
                     }
