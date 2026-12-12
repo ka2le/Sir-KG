@@ -51,3 +51,37 @@ test('imported identifiers cannot inject markup into training controls',()=>{
 test('CSV shares Android columns, uses offset timestamps, escapes names and neutralizes spreadsheet formulas',()=>{
   const b=M.freshBook(),w=workout(b),s=M.start(b,w,1000);s.name='=SUM(1,2)\n"heavy"';const out=M.csv(b);assert.ok(out.startsWith('\uFEFF"Session ID","Workout","Started","Ended","Status"'));assert.ok(out.includes('"\'=SUM(1,2)\n""heavy"""'));assert.ok(out.includes('"Weight (kg)","Reps","Completed"'));assert.match(out,/[+-]\d\d:\d\d/);assert.ok(out.includes('"In progress"'));assert.equal(M.kg('0'),0);assert.equal(M.kg('1,5'),1.5);assert.equal(M.kg(' '),null);assert.equal(M.reps('2.5'),null);
 });
+test('history prioritizes records and stops counting an interrupted inactive session',()=>{
+  const b=M.freshBook(),w=workout(b),past=M.start(b,w,100);
+  const [heavy,volume]=past.exercises[0].sets;
+  Object.assign(heavy,{weight:'45',reps:'1',done:true});
+  Object.assign(volume,{weight:'35',reps:'20',done:true});
+  past.last=300;
+  assert.equal(M.duration(b,past,500),400);
+  b.active=null;
+  const next=M.start(b,w,1000);
+  Object.assign(next.exercises[0].sets[0],{weight:'55',reps:'1',done:true});
+  const score=M.historyScore(past.exercises[0],M.records(b,b.exercises[0].id));
+  assert.equal(score.best,volume);
+  assert.equal(score.holder,true);
+  assert.equal(M.duration(b,past,1250),200);
+  assert.equal(M.duration(b,{...past,last:null},1250),null);
+});
+test('switching interface languages preserves names, snapshots, CSV and encoded data',async()=>{
+  const L=await import('../assets/language.js');
+  const b=M.freshBook(),s=M.start(b,workout(b)),bench=b.exercises[0];
+  const saved=M.encode(b),csv=M.csv(b);
+  assert.equal(L.locale,'en-GB');
+  L.setLanguage('sv');
+  assert.equal(L.displayName(bench),'Bänkpress');
+  assert.equal(L.displayName(s.exercises[0]),'Bänkpress');
+  assert.equal(L.displayName({...bench,id:'custom'}),'Bench press');
+  assert.equal(L.displayName({...bench,name:'Press A'}),'Press A');
+  assert.equal(L.category('Back'),'Rygg');
+  assert.equal(L.t('Back'),'Tillbaka');
+  assert.equal(L.decimal('42.5'),'42,5');
+  assert.equal(M.encode(b),saved);
+  assert.equal(M.csv(b),csv);
+  L.setLanguage('en');
+  assert.equal(L.displayName(bench),'Bench press');
+});

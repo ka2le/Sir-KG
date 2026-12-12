@@ -17,6 +17,7 @@ npm test
 npm run test:browser
 node tests/creation.mjs
 npm run test:recovery
+npm run test:language
 ```
 
 Browser checks use fresh isolated Playwright Chromium contexts, synthetic training, and the repository subpath. They never attach to a personal browser. `tests/parity-baseline.mjs` renders the unchanged Git comparison version on its own temporary port. Captures and generated artifacts stay in ignored `test-results/`.
@@ -27,7 +28,13 @@ Durable reusable references: [Sir KG reference inventory](<E:/Codex/App UI Refer
 
 Working contracts come from `App.kt`, `Editors.kt`, `Ruler.kt`, `Theme.kt`, `Model.kt`, `Store.kt`, and their actual callers. Reference captures and bounded independent alignment/cleanup findings are recorded in [VERIFICATION.md](VERIFICATION.md).
 
-Fullscreen is the sole general extra action: one small four-corners control at the top left on every screen. Android has no app-wide settings menu, so this uses the requested fallback without adding a menu or displacing existing app actions. Hover/focus and a held pointer expose its name without entering fullscreen. Enter/tap activates it. Fullscreen state follows browser entry/exit. Unsupported/denied requests report their actual failure while preserving training. Browser security remains unchanged.
+The four-corners control at the top left of each screen toggles fullscreen. Hover/focus and a held pointer expose its name without entering fullscreen. Enter/tap activates it. Fullscreen state follows browser entry/exit. Unsupported/denied requests report their actual failure while preserving training. Browser security remains unchanged.
+
+## Preferences
+
+Choose **History → History options → App language** for English or Svenska, including when history is empty. English is the default. The separate local preference is stored in `sir-kg.web.language.v1`. It changes interface labels, dates, built-in exercise names, catalogue search and ordering, and print output. Custom exercise names, session snapshots, JSON backups and the CSV format stay intact.
+
+During training, open **Workout options → Rest timer** to show or hide the elapsed time since the last completed set. The switch preserves the timestamp.
 
 ## Data and portability
 

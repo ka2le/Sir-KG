@@ -36,9 +36,13 @@ export function editValue(o,index,field,value,follow=followers(o,index),manual=t
   o.sets[index][field]=value;o.sets[index][field==='weight'?'manualWeight':'manualReps']=manual;
   for(const r of o.sets) if(follow.includes(r.id) && !touched(r)) r[field]=value;
 }
+export function requireReady(w) {
+  if(!w.name.trim() || !w.exercises.length || w.exercises.some(o=>!o.sets.length)) throw Error('Name the workout and add an exercise with at least one set.');
+}
+
 export function start(book,w,now=Date.now(),again=false) {
   if(book.active) throw Error('Continue or finish your current workout first.');
-  if(!w.name.trim() || !w.exercises.length || w.exercises.some(o=>!o.sets.length)) throw Error('Name the workout and add an exercise with at least one set.');
+  requireReady(w);
   const s={id:id(),template:again?(w.template??null):w.id,name:w.name,started:now,ended:null,last:null,exercises:clone(w.exercises)};
   const prev=book.sessions.filter(s=>s.template===w.id).sort((a,b)=>b.started-a.started)[0];
   s.exercises.forEach(o=>{
@@ -55,6 +59,20 @@ export function records(book,exercise) {
   const best = score => rows.reduce((a,b)=>!a||score(b.r)>score(a.r)?b:a,null);
   return {heaviest:rows.reduce((a,b)=>!a||kg(b.r.weight)>kg(a.r.weight)||(kg(b.r.weight)===kg(a.r.weight)&&reps(b.r.reps)>reps(a.r.reps))?b:a,null),volume:best(r=>kg(r.weight)*reps(r.reps)),estimate:best(estimate),rows};
 }
+// Match Android's score card. A record for volume or estimated 1RM outranks
+// a heavier set from the same workout that holds no current record.
+export function historyScore(occurrence,records) {
+  const holders=new Set([records.heaviest,records.volume,records.estimate].map(x=>x?.r));
+  const rows=occurrence.sets.filter(r=>r.done&&valid(r))
+    .sort((a,b)=>kg(b.weight)-kg(a.weight)||reps(b.reps)-reps(a.reps));
+  const record=rows.find(row=>holders.has(row));
+  return {best:record??rows[0],holder:!!record};
+}
+export function duration(book,session,now=Date.now()) {
+  const end=session.ended??(session.id===book.active?now:session.last);
+  return end==null?null:Math.max(0,end-session.started);
+}
+
 export function groups(rows) {
   const live=[...new Set(rows.map(o=>o.group).filter(g=>g && rows.filter(o=>o.group===g).length>1))];
   return o=>{const i=live.indexOf(o.group);return i<0?null:{index:i,tag:`${String.fromCharCode(65+i)}${rows.filter(x=>x.group===o.group).findIndex(x=>x.id===o.id)+1}`};};
