@@ -88,11 +88,15 @@ test('switching interface languages preserves names, snapshots, CSV and encoded 
 
 test('live fills respect weight progressions and undo leaves later edits alone',()=>{
   const o={sets:['40','40.0','','45','40'].map(w=>M.setRow(w,'8'))};
+  o.sets[0].done=true;
   const patch=M.copyPrevious(o,0,{...M.setRow('42','9'),done:true});
   assert.deepEqual(o.sets.map(r=>r.weight),['42','42','42','45','40']);
   o.sets[1].weight='44';o.sets[1].manualWeight=true;
+  o.sets[2].done=true;
   M.undoCopy(o,patch);
-  assert.deepEqual(o.sets.map(r=>r.weight),['40','44','','45','40']);
+  assert.equal(o.sets[1].reps,'8');
+  assert.equal(o.sets[2].reps,'9');
+  assert.deepEqual(o.sets.map(r=>r.weight),['40','44','42','45','40']);
 });
 test('comments survive a backup and stay with the earlier exercise',()=>{
   const b=M.freshBook(),w=workout(b),past=M.start(b,w,1000);
@@ -100,4 +104,15 @@ test('comments survive a backup and stay with the earlier exercise',()=>{
   const fresh=M.start(b,past,3000,true),id=fresh.exercises[0].exercise;
   assert.equal(fresh.exercises[0].comment,undefined);
   assert.equal(M.lastComment(M.decode(M.encode(b)),id,0,3000,fresh.id),'Slow down');
+});
+
+test('copy recovery never undoes a new check or replaces an edited source',()=>{
+  const row=M.setRow(),o={sets:[row]},prior={...M.setRow('30','6'),done:true};
+  assert.equal(M.copyPrevious(o,0,prior),undefined);
+  assert.equal(row.weight,'30');
+  row.done=true;
+  const patch=M.copyPrevious(o,0,{...prior,reps:'8'});
+  row.done=false;
+  M.undoCopy(o,patch);
+  assert.equal(row.reps,'8');
 });

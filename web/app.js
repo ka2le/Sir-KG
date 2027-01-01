@@ -1,4 +1,4 @@
-import * as M from './model.js?v=20270101';
+import * as M from './model.js?v=20270101b';
 
 import {setLanguage, sv, locale, t, category, displayName, decimal} from './assets/language.js';
 
@@ -151,7 +151,7 @@ function exerciseCard(w,o,index,plan,group,compact=false){
   ${o.sets.map((r,j)=>{if(compact&&j!==next)return '';
     const last=previous[j];return `<div class="set-swipe" tabindex="0" role="group" aria-keyshortcuts="Delete" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1}; ${sv?'svep i sidled eller tryck Delete för att ta bort':'swipe sideways or press Delete to remove'}" data-occ="${o.id}" data-set="${r.id}"><span class="swipe-delete" aria-hidden="true">${t('Delete')}</span><div class="set-row ${plan?'plan':''} ${hasHistory?'with-history':'no-history'} ${r.done&&M.valid(r)?'completed':''}" data-set="${r.id}">${hasHistory?(last?button(setFigure(last),'use-last',`data-occ="${o.id}" data-set="${r.id}" aria-label="${sv?'Återanvänd':'Reuse last time'} ${esc(decimal(M.label(last)))} ${sv?'för':'for'} ${esc(displayName(o)||t('Exercise'))}, set ${j+1}"`,'last mono'):'<span class="last empty-value">—</span>'):''}<div class="value-wrap">${recordIds.has(r.id)?`<span class="record-medal" aria-label="${t('Record-holding set')}">${medal}</span>`:''}<input class="set-value ${r.manualWeight?'manual':''}" id="weight-${r.id}" data-value="weight" data-occ="${o.id}" data-set="${r.id}" value="${esc(decimal(r.weight))}" inputmode="none" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1} ${sv?'vikt i kg':'weight in kg'}" autocomplete="off" placeholder="—" maxlength="12"></div><input class="set-value ${r.manualReps?'manual':''}" id="reps-${r.id}" data-value="reps" data-occ="${o.id}" data-set="${r.id}" value="${esc(r.reps)}" inputmode="none" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1} ${sv?'repetitioner':'reps'}" autocomplete="off" placeholder="—" maxlength="5">${!plan?button(glyph('check'),'check',`data-occ="${o.id}" data-set="${r.id}" aria-label="${r.done?t('Uncheck'):t('Complete')} ${esc(displayName(o)||t('Exercise'))} set ${j+1}" aria-pressed="${r.done}"`,'check'):''}<div class="tape-anchor" data-tape="${r.id}"></div></div></div>`;}).join('')}
     ${o.sets.filter(r=>copies.has(r.id)).map(r=>button((sv?'Ångra kopiering · set ':'Undo copy · set ')+(o.sets.indexOf(r)+1),'undo-copy',`data-occ="${o.id}" data-set="${r.id}"`,'text-button')).join('')}
-    ${plan?'':`<div class="set-comment">${lastNote?`<div>${sv?'Senast':'Last time'} · ${esc(lastNote)}</div>`:''}<textarea rows="1" id="comment-${o.id}" data-comment="${o.id}" aria-label="${comment} · ${esc(displayName(o))}" placeholder="${comment}">${esc(o.comment||'')}</textarea></div>`}
+    ${plan?'':`<div class="set-comment">${lastNote?`<div>${sv?'Senast':'Last time'} · ${esc(lastNote)}</div>`:''}<textarea maxlength="20000" rows="1" id="comment-${o.id}" data-comment="${o.id}" aria-label="${comment} · ${esc(displayName(o))}" placeholder="${comment}">${esc(o.comment||'')}</textarea></div>`}
   <div class="add-set">${button(glyph('plus')+'Set','add-set',`data-occ="${o.id}" aria-label="${sv?'Lägg till ett set i':'Add a set to'} ${esc(displayName(o)||t('Exercise'))}"`,'text-button')}</div></article>`;
 }
 function exercisePage(){
@@ -329,11 +329,11 @@ document.addEventListener('click',async event=>{
     case 'choose':{const e=book.exercises.find(e=>e.id===b.dataset.id),index=w.exercises.findIndex(o=>o.exercise===e.id);if(ui.picker.replace){const target=w.exercises.find(o=>o.id===ui.picker.replace),y=ui.picker.beforeScroll||0;if(target.exercise===e.id){ui.picker=null;render();window.scrollTo(0,y);break;}if(index>=0){toast(t('That exercise is already in this workout.'));break;}const old=M.clone(target),fresh=M.occurrence(book,e,w.exercises.slice(0,w.exercises.indexOf(target)),ui.page.type==='session'?w.id:null,ui.page.type==='session'?w.started:Infinity);fresh.group=old.group;removeWithUndo(`${displayName(old)} ${sv?'har bytts ut':'replaced'}`,()=>{w.exercises[w.exercises.indexOf(target)]=fresh;},()=>{const at=w.exercises.findIndex(o=>o.id===fresh.id);if(at>=0)w.exercises[at]=old;});ui.picker=null;render();window.scrollTo(0,y);}else change(()=>{if(index>=0){ui.picker.removed[e.id]={o:w.exercises[index],at:index};w.exercises.splice(index,1);}else {const prev=ui.picker.removed[e.id];if(prev)w.exercises.splice(Math.min(prev.at,w.exercises.length),0,prev.o);else w.exercises.push(M.occurrence(book,e,w.exercises,ui.page.type==='session'?w.id:null,ui.page.type==='session'?w.started:Infinity));}});break;}
     case 'create-custom':{const name=(ui.customName||'').trim();if(!name){document.querySelector('#custom-name').focus();toast('Enter the exercise name.');break;}const e={id:M.id(),name,equipment:ui.customEquipment||'Dumbbell',part:ui.customPart||'Other'},target=w.exercises.find(o=>o.id===ui.picker.replace),old=target?M.clone(target):null,y=ui.picker.beforeScroll||0;let fresh;change(()=>{book.exercises.push(e);fresh=M.occurrence(book,e,w.exercises,ui.page.type==='session'?w.id:null,ui.page.type==='session'?w.started:Infinity);if(target){fresh.group=target.group;w.exercises[w.exercises.indexOf(target)]=fresh;ui.picker=null;}else w.exercises.push(fresh);ui.customName='';ui.custom=true;});if(old){undo={message:`${displayName(old)} ${sv?'har bytts ut':'replaced'}`,restore:()=>{const at=w.exercises.findIndex(o=>o.id===fresh.id);if(at>=0)w.exercises[at]=old;}};render();window.scrollTo(0,y);}else document.querySelector('#custom-name')?.focus();break;}
     case 'move':{const list=b.dataset.kind==='workout'?book.workouts:b.dataset.kind==='exercise'?book.exercises:w.exercises,menuLabel=b.closest('details')?.querySelector('summary')?.getAttribute('aria-label'),y=window.scrollY;change(()=>M.move(list,list.findIndex(x=>x.id===b.dataset.id),Number(b.dataset.delta)));const moved=[...document.querySelectorAll('[data-action="move"]')].find(x=>x.dataset.id===b.dataset.id&&x.dataset.delta===b.dataset.delta&&x.dataset.kind===b.dataset.kind);if(menuLabel&&moved?.closest('details'))moved.closest('details').open=true;moved?.focus({preventScroll:true});window.scrollTo(0,y);break;}
-    case 'begin-link':ui.link=o.id;render();break;
+    case 'begin-link':focusSet=null;ui.link=o.id;render();break;
     case 'end-link':ui.link=null;render();break;
     case 'link':change(()=>M.link(w.exercises,ui.link,o.id));break;
     case 'unlink':change(()=>{o.group=null;M.normalizeGroups(w.exercises);});break;
-    case 'add-set':{let row;change(()=>{const last=o.sets.at(-1);row=M.setRow(last?.weight??'',last?.reps??'');o.sets.push(row);});const input=document.getElementById(`weight-${row.id}`);input.focus();break;}
+    case 'add-set':{focusSet=null;let row;change(()=>{const last=o.sets.at(-1);row=M.setRow(last?.weight??'',last?.reps??'');o.sets.push(row);});const input=document.getElementById(`weight-${row.id}`);input.focus();break;}
     case 'remove-set':deleteSet(o.id,r.id);break;
     case 'remove-occurrence':{const at=w.exercises.indexOf(o),group=o.group,members=w.exercises.filter(x=>group&&x.group===group).map(x=>x.id);removeWithUndo(`${displayName(o)} ${sv?'har tagits bort':'removed'}`,()=>{w.exercises.splice(at,1);M.normalizeGroups(w.exercises);},()=>{w.exercises.splice(Math.min(at,w.exercises.length),0,o);if(group)w.exercises.forEach(x=>{if(members.includes(x.id))x.group=group;});});break;}
     case 'compact':focusSet=focusSet?.session===w.id?null:{session:w.id};render();break;
@@ -354,7 +354,7 @@ document.addEventListener('click',async event=>{
       const previous=focusSet.checked;previous.row.done=false;w.last=previous.last;focusSet.occ=previous.occ;delete focusSet.checked;
     });break;
     case 'check':if(!r.done&&!M.valid(r)){const field=M.kg(r.weight)===null?'weight':'reps';document.getElementById(`${field}-${r.id}`).focus();}else change(()=>{
-      r.done=!r.done;
+      copies.delete(r.id);r.done=!r.done;
       if(r.done&&book.active===w.id){
         if(focusSet?.session===w.id){
           const group=o.group?w.exercises.filter(x=>x.group===o.group):[o];
@@ -466,7 +466,7 @@ document.addEventListener('pointerdown',event=>{
   finishObjectGesture(true);
   const swipe=event.target.closest('.set-swipe');
   if(swipe){objectGesture={pointer:event.pointerId,element:swipe,row:swipe.querySelector('.set-row'),occ:swipe.dataset.occ,set:swipe.dataset.set,startX:event.clientX,startY:event.clientY,dx:0,width:swipe.clientWidth};return;}
-  const element=event.target.closest('[data-reorder]');if(!element||editing||ui.link||ui.picker||event.target.closest('.tool,.add-set,input,select'))return;
+  const element=event.target.closest('[data-reorder]');if(!element||editing||ui.link||ui.picker||event.target.closest('.tool,.add-set,input,textarea,select'))return;
   const box=element.getBoundingClientRect(),g=objectGesture={pointer:event.pointerId,element,kind:element.dataset.reorder,id:element.dataset.id,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,offsetX:event.clientX-box.left,offsetY:event.clientY-box.top};
   g.timer=setTimeout(()=>{if(objectGesture!==g)return;g.held=true;g.element.classList.add('is-held');document.body.classList.add('holding-card');g.element.setPointerCapture(g.pointer);gestureClickUntil=Date.now()+450;objectFrame=requestAnimationFrame(scrollHeldCard);},500);
 });
@@ -483,7 +483,7 @@ document.addEventListener('pointermove',event=>{
 document.addEventListener('pointerup',()=>finishObjectGesture());
 document.addEventListener('pointercancel',()=>finishObjectGesture(true));
 document.addEventListener('touchmove',event=>{if(objectGesture?.held||objectGesture?.swiping)event.preventDefault();},{passive:false});
-document.addEventListener('contextmenu',event=>{if(event.target.closest('[data-reorder],.set-swipe'))event.preventDefault();});
+document.addEventListener('contextmenu',event=>{if(!event.target.matches('input,textarea')&&event.target.closest('[data-reorder],.set-swipe'))event.preventDefault();});
 document.addEventListener('click',event=>{if(Date.now()<gestureClickUntil){event.preventDefault();event.stopImmediatePropagation();}},true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&objectGesture){finishObjectGesture(true);event.preventDefault();event.stopImmediatePropagation();}if(event.key===t('Delete')&&event.target.classList.contains('set-swipe')){event.preventDefault();deleteSet(event.target.dataset.occ,event.target.dataset.set);}},true);
 window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue!==lastRaw){blocked=true;conflict=true;error=()=>t('Training changed in another tab. Reload saved training before editing here. Your current copy can still be downloaded as JSON.');render();}});

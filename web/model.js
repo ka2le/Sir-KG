@@ -52,17 +52,23 @@ export function copyPrevious(o,index,last,live=true){
   if(kg(row.weight)===kg(last.weight)&&reps(row.reps)===reps(last.reps))return;
   const old=clone(o.sets);
   for(const field of ['weight','reps'])editValue(o,index,field,last[field],followers(o,index,live?field:null));
+  if(!old[index].done||!valid(old[index]))return;
   return old.flatMap((before,i)=>{
     const after=clone(o.sets[i]);
     return JSON.stringify(before)===JSON.stringify(after)?[]:[{before,after}];
   });
 }
 export function undoCopy(o,changes){
-  for(const {before,after} of changes){
+  if(!changes.length)return;
+  const [source,...followers]=changes;
+  const current=o.sets.find(r=>r.id===source.after.id);
+  if(!current||Object.keys(source.after).some(k=>current[k]!==source.after[k]))return;
+  Object.assign(current,source.before);
+  for(const {before,after} of followers){
     const row=o.sets.find(r=>r.id===after.id);
-    // Checking a copied set is independent of editing its numbers.
-    if(!row||['weight','reps','manualWeight','manualReps'].some(k=>row[k]!==after[k]))continue;
-    Object.assign(row,before,{done:row.done});
+    if(!row||row.done)continue;
+    if(!row.manualWeight&&row.weight===after.weight)row.weight=before.weight;
+    if(!row.manualReps&&row.reps===after.reps)row.reps=before.reps;
   }
 }
 export function editValue(o,index,field,value,follow=followers(o,index),manual=true) {
