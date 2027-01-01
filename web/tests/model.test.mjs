@@ -85,3 +85,19 @@ test('switching interface languages preserves names, snapshots, CSV and encoded 
   L.setLanguage('en');
   assert.equal(L.displayName(bench),'Bench press');
 });
+
+test('live fills respect weight progressions and undo leaves later edits alone',()=>{
+  const o={sets:['40','40.0','','45','40'].map(w=>M.setRow(w,'8'))};
+  const patch=M.copyPrevious(o,0,{...M.setRow('42','9'),done:true});
+  assert.deepEqual(o.sets.map(r=>r.weight),['42','42','42','45','40']);
+  o.sets[1].weight='44';o.sets[1].manualWeight=true;
+  M.undoCopy(o,patch);
+  assert.deepEqual(o.sets.map(r=>r.weight),['40','44','','45','40']);
+});
+test('comments survive a backup and stay with the earlier exercise',()=>{
+  const b=M.freshBook(),w=workout(b),past=M.start(b,w,1000);
+  past.exercises[0].comment='Slow down';past.ended=2000;b.active=null;
+  const fresh=M.start(b,past,3000,true),id=fresh.exercises[0].exercise;
+  assert.equal(fresh.exercises[0].comment,undefined);
+  assert.equal(M.lastComment(M.decode(M.encode(b)),id,0,3000,fresh.id),'Slow down');
+});

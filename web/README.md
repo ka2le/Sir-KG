@@ -54,3 +54,7 @@ Local browser storage can be cleared or evicted. Keep JSON backups. No backend, 
 The existing repository has separate local application and sanitized publication histories. Publish only the owned web/workflow/documentation changes onto the existing Pages branch history; preserve unrelated dirty Android work. Never publish a whole dirty checkout.
 
 Fonts retain Android's SIL Open Font Licenses in `assets/`.
+
+## Logging sets in the browser
+
+Choose **One set at a time** from a running workout’s menu for a compact view. The keypad switches between weight and reps on the same row. The next set follows the superset order and you can undo a check. Copying an earlier set preserves planned increases and has its own Undo. Write directly under an exercise to keep a comment with the session. The last earlier comment appears alongside your entry.

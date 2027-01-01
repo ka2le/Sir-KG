@@ -31,7 +31,40 @@ export function occurrence(book,e,rows=[],skip=null,before=Infinity) {
   return o;
 }
 // Capture the follower run at editor entry: later keystrokes must not stop at the edited row.
-export function followers(o,index) {const result=[];for(const r of o.sets.slice(index+1)){if(touched(r))break;result.push(r.id);}return result;}
+// Keep each planned increase intact. Capture the original run on focus so
+// that the first digit typed never changes which rows the second digit fills.
+export function followers(o,index,field) {
+  const result=[],base=o.sets[index]?.[field];
+  for(const row of o.sets.slice(index+1)){
+    if(touched(row))break;
+    const value=row[field];
+    if(field&&value&&(!base||Number(value.replace(',','.'))!==Number(base.replace(',','.'))))break;
+    result.push(row.id);
+  }
+  return result;
+}
+export function lastComment(book,exercise,ord,before,skip){
+  return earlier(book,exercise,ord,before,skip).find(o=>o.comment?.trim())?.comment||'';
+}
+export function copyPrevious(o,index,last,live=true){
+  if(!last?.done||!valid(last))return;
+  const row=o.sets[index];
+  if(kg(row.weight)===kg(last.weight)&&reps(row.reps)===reps(last.reps))return;
+  const old=clone(o.sets);
+  for(const field of ['weight','reps'])editValue(o,index,field,last[field],followers(o,index,live?field:null));
+  return old.flatMap((before,i)=>{
+    const after=clone(o.sets[i]);
+    return JSON.stringify(before)===JSON.stringify(after)?[]:[{before,after}];
+  });
+}
+export function undoCopy(o,changes){
+  for(const {before,after} of changes){
+    const row=o.sets.find(r=>r.id===after.id);
+    // Checking a copied set is independent of editing its numbers.
+    if(!row||['weight','reps','manualWeight','manualReps'].some(k=>row[k]!==after[k]))continue;
+    Object.assign(row,before,{done:row.done});
+  }
+}
 export function editValue(o,index,field,value,follow=followers(o,index),manual=true) {
   o.sets[index][field]=value;o.sets[index][field==='weight'?'manualWeight':'manualReps']=manual;
   for(const r of o.sets) if(follow.includes(r.id) && !touched(r)) r[field]=value;
@@ -46,6 +79,7 @@ export function start(book,w,now=Date.now(),again=false) {
   const s={id:id(),template:again?(w.template??null):w.id,name:w.name,started:now,ended:null,last:null,exercises:clone(w.exercises)};
   const prev=book.sessions.filter(s=>s.template===w.id).sort((a,b)=>b.started-a.started)[0];
   s.exercises.forEach(o=>{
+    delete o.comment;
     const shape=prev?.exercises.find(x=>x.id===o.id)?.sets;
     o.sets=again?o.sets.map(r=>({...setRow(r.weight,r.reps),previous:label(r)})):fill(book,o,s.exercises,shape?.length?shape:earlier(book,o.exercise,ordinal(s.exercises,o),now+1).find(x=>x.sets.length)?.sets??o.sets,now+1);
   });
@@ -102,7 +136,7 @@ export function decode(raw) {
   const list=(a,m)=>{require(Array.isArray(a)&&a.length<=100000,`Invalid ${m}.`);require(new Set(a.map(x=>x?.id)).size===a.length,`Duplicate IDs in ${m}.`);};
   list(b.exercises,'catalogue');list(b.workouts,'workouts');list(b.sessions,'sessions');
   b.exercises.forEach(e=>{require(identifier(e.id)&&text(e.name)&&equipment.includes(e.equipment),'Invalid exercise.');e.part=parts.includes(e.part)?e.part:classics().find(x=>x.id===e.id)?.part??'Other';});
-  const rows=xs=>{list(xs,'exercise occurrences');xs.forEach(o=>{require(identifier(o.id)&&identifier(o.exercise)&&text(o.name)&&equipment.includes(o.equipment),'Invalid workout exercise.');require(o.group==null||identifier(o.group),'Invalid superset.');o.group??=null;list(o.sets,'sets');o.sets.forEach(r=>{require(identifier(r.id)&&text(r.weight)&&text(r.reps)&&typeof r.done==='boolean','Invalid set.');r.previous=text(r.previous)?r.previous:'';r.manualWeight=typeof r.manualWeight==='boolean'?r.manualWeight:r.weight!=='';r.manualReps=typeof r.manualReps==='boolean'?r.manualReps:r.reps!=='';});});normalizeGroups(xs);};
+  const rows=xs=>{list(xs,'exercise occurrences');xs.forEach(o=>{require(identifier(o.id)&&identifier(o.exercise)&&text(o.name)&&equipment.includes(o.equipment),'Invalid workout exercise.');require(o.group==null||identifier(o.group),'Invalid superset.');o.group??=null;if(o.comment!=null)require(text(o.comment),'Invalid exercise comment.');list(o.sets,'sets');o.sets.forEach(r=>{require(identifier(r.id)&&text(r.weight)&&text(r.reps)&&typeof r.done==='boolean','Invalid set.');r.previous=text(r.previous)?r.previous:'';r.manualWeight=typeof r.manualWeight==='boolean'?r.manualWeight:r.weight!=='';r.manualReps=typeof r.manualReps==='boolean'?r.manualReps:r.reps!=='';});});normalizeGroups(xs);};
   const time=t=>Number.isSafeInteger(t)&&t>=0&&t<=8640000000000000;
   b.workouts.forEach(w=>{require(identifier(w.id)&&text(w.name),'Invalid workout.');rows(w.exercises);});
   b.sessions.forEach(s=>{require(identifier(s.id)&&text(s.name)&&time(s.started)&&(s.ended==null||(time(s.ended)&&s.ended>=s.started))&&(s.last==null||time(s.last)),'Invalid session timestamp or name.');require(s.template==null||identifier(s.template),'Invalid template reference.');s.template??=null;s.ended??=null;s.last??=null;rows(s.exercises);});

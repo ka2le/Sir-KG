@@ -1,4 +1,4 @@
-import * as M from './model.js?v=20261212';
+import * as M from './model.js?v=20270101';
 
 import {setLanguage, sv, locale, t, category, displayName, decimal} from './assets/language.js';
 
@@ -22,6 +22,8 @@ const nativeDate=t=>new Date(t).toLocaleDateString(locale,{weekday:'short',day:'
 const nativeMinutes=t=>{const m=Math.max(0,Math.floor(t/60000));return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
 const nativeKilos=n=>Math.round(n).toLocaleString('en-GB').replaceAll(',',' ')+' kg';
 let book=M.freshBook(),ui={tab:'workouts',page:null,query:'',sort:'manual',week:null},error='',blocked=false,unreadable=false,conflict=false;
+let focusSet=null;
+const copies=new Map();
 let lastRaw=null,undo=null,pendingImport=null,editing=null,drag=null,rendering=false;
 try {lastRaw=localStorage.getItem(KEY);if(lastRaw)book=M.decode(lastRaw);}
 catch(e){blocked=true;unreadable=true;error=()=>`${t('Training data could not be opened. The original is kept.')} ${e.message}`;}
@@ -122,16 +124,23 @@ function catalogue(isPicker=false){
 function customForm(){return `<details class="custom" ${ui.custom?'open':''}><summary>Create a custom exercise</summary><div class="custom-fields"><input id="custom-name" data-draft="customName" value="${esc(ui.customName||'')}" aria-label="New exercise name" placeholder="Exercise name" maxlength="160"><select id="custom-equipment" data-draft="customEquipment" aria-label="New exercise equipment">${option(M.equipment,ui.customEquipment||'Dumbbell')}</select><select id="custom-part" data-draft="customPart" aria-label="New exercise body part">${option(M.parts,ui.customPart||'Other')}</select>${button(ui.picker?.replace?'Create & replace':'Create & add','create-custom','','primary')}</div></details>`;}
 function workoutPage(){
   const w=getObject(),plan=ui.page.type==='workout',live=!plan&&book.active===w.id,g=M.groups(w.exercises);
+  const compact=live&&focusSet?.session===w.id;
+  const pending=w.exercises.filter(o=>o.sets.some(r=>!r.done));
+  const current=compact&&(pending.find(o=>o.id===focusSet.occ)||pending[0]);
   const sets=w.exercises.flatMap(o=>o.sets),done=sets.filter(r=>r.done&&M.valid(r)).length;
-  return `<div class="editor-title">${tool('back',t('Back'),'back')}<input id="workout-name" data-field="name" value="${esc(w.name)}" placeholder="${t('Workout name')}" aria-label="${t('Workout name')}" maxlength="160">${live&&book.rest&&w.last?`<span class="rest" aria-label="${t('Rest timer')}">${glyph('clock')}<b class="mono" data-rest="${w.last}">${elapsed(Date.now()-w.last)}</b></span>`:''}${menu(`${button(t('Print-friendly PDF'),'print-object')}${live?`<label class="menu-label">${t('Rest timer')}<input id="rest-toggle" type="checkbox" role="switch" ${book.rest?'checked':''}></label>${button(t('Cancel session'),'delete-object','','danger')}`:button(plan?t('Delete workout'):t('Delete session'),'delete-object','','danger')}`,t('Workout options'))}</div>
+  return `<div class="editor-title">${tool('back',t('Back'),'back')}<input id="workout-name" data-field="name" value="${esc(w.name)}" placeholder="${t('Workout name')}" aria-label="${t('Workout name')}" maxlength="160">${live&&book.rest&&w.last?`<span class="rest" aria-label="${t('Rest timer')}">${glyph('clock')}<b class="mono" data-rest="${w.last}">${elapsed(Date.now()-w.last)}</b></span>`:''}${menu(`${button(t('Print-friendly PDF'),'print-object')}${live?`${button(compact?(sv?'Alla set':'All sets'):(sv?'Ett set i taget':'One set at a time'),'compact')}<label class="menu-label">${t('Rest timer')}<input id="rest-toggle" type="checkbox" role="switch" ${book.rest?'checked':''}></label>${button(t('Cancel session'),'delete-object','','danger')}`:button(plan?t('Delete workout'):t('Delete session'),'delete-object','','danger')}`,t('Workout options'))}</div>
   ${!plan?`<div class="session-progress">${live?`<div class="lights" aria-label="${done} ${sv?'av':'of'} ${sets.length} ${sv?'set klara':'sets done'}">${w.exercises.map(o=>`<span>${o.sets.map(r=>`<i class="${r.done&&M.valid(r)?'done':''}"></i>`).join('')}</span>`).join('')}</div><span class="mono">${done}/${sets.length}</span>`:`<span>${t(M.status(book,w))}</span>`}<span class="session-date mono">${nativeDate(w.started)}</span></div>`:'<div class="hud-rule"></div>'}
   ${ui.link?`<aside class="linking"><span>${sv?'Välj övningar för ett superset med':'Tap exercises to superset with'} <strong>${esc(displayName(w.exercises.find(o=>o.id===ui.link)??{})||t('Exercise'))}</strong></span>${button(t('Done'),'end-link','','text-button')}</aside>`:''}
-  <div class="exercise-grid">${w.exercises.map((o,i)=>exerciseCard(w,o,i,plan,g(o))).join('')}</div>
+  ${compact?`<div class="one-controls">${focusSet.checked?button(t('Undo'),'undo-check'):''}${current&&pending.length>1?button(sv?'Förra':'Previous','step-previous'):''}${button(sv?'Alla set':'All sets','compact')}${current&&pending.length>1?button(sv?'Nästa':'Next','step-next'):''}</div>`:''}
+  <div class="exercise-grid${current?' one-set':''}">${w.exercises.map((o,i)=>!current||o===current?exerciseCard(w,o,i,plan,g(o),!!current):'').join('')}</div>
   ${!w.exercises.length?`<p class="empty">${t('Add exercises to build this workout.')}</p>`:''}
   <div class="add-exercise">${button(glyph('dumbbell')+t('Add exercise'),'open-picker','','add-native')}</div>
   <div class="finish-bar">${plan?button(t('Start workout'),'start',`data-id="${w.id}" ${!w.name.trim()||!w.exercises.length?'disabled aria-describedby="start-requirement"':''}`,'primary'):live?button(M.complete(w)?t('Finish workout'):t('End & keep partial'),'finish','','primary'):button(t('Train again'),'again',`data-id="${w.id}"`,'primary')}${plan&&(!w.name.trim()||!w.exercises.length)?`<p id="start-requirement">${t('A name and an exercise are needed to start.')}</p>`:''}${live?button(t('Cancel session'),'delete-object','','text-button danger'):''}</div>`;
 }
-function exerciseCard(w,o,index,plan,group){
+function exerciseCard(w,o,index,plan,group,compact=false){
+  const next=o.sets.findIndex(r=>!r.done);
+  const lastNote=plan?'':M.lastComment(book,o.exercise,M.ordinal(w.exercises,o),w.started,w.id);
+  const comment=sv?'Kommentar':'Comment';
   const before=plan?Infinity:w.started,ord=M.ordinal(w.exercises,o),best=M.records(book,o.exercise),recordIds=new Set([best.heaviest,best.volume,best.estimate].filter(Boolean).map(x=>x.r.id));
   const previous=o.sets.map((r,j)=>M.lastSet(book,o.exercise,ord,j,before,plan?null:w.id)),hasHistory=true;
   const linked=ui.link&&ui.link!==o.id,source=w.exercises.find(x=>x.id===ui.link),selected=source?.group&&source.group===o.group;
@@ -139,7 +148,10 @@ function exerciseCard(w,o,index,plan,group){
   const finished=!plan&&o.sets.length>0&&o.sets.every(r=>r.done&&M.valid(r));
   const trailing=linked?button(glyph('link'),'link',`data-occ="${o.id}" aria-pressed="${!!selected}" aria-label="${selected?(sv?'Koppla loss':'Unlink'):'Superset'} ${esc(displayName(o)||t('Exercise'))} ${selected?(sv?'från':'from'):(sv?'med':'with')} ${esc(displayName(source))}"`):ui.link===o.id?tool('link',(sv?'Slutför kopplingen för ':'Finish linking ')+displayName(o),'end-link'):menu(`${moveButtons('occurrence',o,index,w.exercises.length)}${w.exercises.length>1?button(group?t('Superset: add or remove…'):t('Superset with…'),'begin-link',`data-occ="${o.id}"`):''}${group?button(t('Leave superset'),'unlink',`data-occ="${o.id}"`):''}${button(t('Replace exercise'),'replace',`data-occ="${o.id}"`)}${button(t('Records & history'),'exercise',`data-id="${o.exercise}"`)}${button(t('Remove from workout'),'remove-occurrence',`data-occ="${o.id}"`,'danger')}`,(sv?'Inställningar för ':'Options for ')+displayName(o));
   return `<article class="exercise-card ${group?'superset':''} ${group&&w.exercises[index-1]?.group===o.group?'linked-above':''} ${group&&w.exercises[index+1]?.group===o.group?'linked-below':''}" style="--link-color:${linkColor};${group?`--group:${`hsl(${(38+group.index*137.508)%360} 72% 68%)`}`:''}" data-occ="${o.id}" data-reorder="occurrence" data-id="${o.id}"><div class="exercise-heading ${plan?'plan':''}"><div class="exercise-label">${group?`<span class="group-tag">${group.tag}</span>`:''}${finished?`<span class="sets-done" role="img" aria-label="${sv?'Alla set klara':'All sets done'}">${glyph('check')}</span>`:''}<h2>${button(`<span>${esc(displayName(o)||t('Exercise'))}</span>`,'exercise',`data-id="${o.exercise}"`,'text-button')}</h2><span class="column-unit">kg</span></div><div class="exercise-reps"><span class="column-unit">reps</span>${plan?trailing:''}</div>${!plan?trailing:''}</div>
-  ${o.sets.map((r,j)=>{const last=previous[j];return `<div class="set-swipe" tabindex="0" role="group" aria-keyshortcuts="Delete" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1}; ${sv?'svep i sidled eller tryck Delete för att ta bort':'swipe sideways or press Delete to remove'}" data-occ="${o.id}" data-set="${r.id}"><span class="swipe-delete" aria-hidden="true">${t('Delete')}</span><div class="set-row ${plan?'plan':''} ${hasHistory?'with-history':'no-history'} ${r.done&&M.valid(r)?'completed':''}" data-set="${r.id}">${hasHistory?(last?button(setFigure(last),'use-last',`data-occ="${o.id}" data-set="${r.id}" aria-label="${sv?'Återanvänd':'Reuse last time'} ${esc(decimal(M.label(last)))} ${sv?'för':'for'} ${esc(displayName(o)||t('Exercise'))}, set ${j+1}"`,'last mono'):'<span class="last empty-value">—</span>'):''}<div class="value-wrap">${recordIds.has(r.id)?`<span class="record-medal" aria-label="${t('Record-holding set')}">${medal}</span>`:''}<input class="set-value ${r.manualWeight?'manual':''}" id="weight-${r.id}" data-value="weight" data-occ="${o.id}" data-set="${r.id}" value="${esc(decimal(r.weight))}" inputmode="none" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1} ${sv?'vikt i kg':'weight in kg'}" autocomplete="off" placeholder="—" maxlength="12"></div><input class="set-value ${r.manualReps?'manual':''}" id="reps-${r.id}" data-value="reps" data-occ="${o.id}" data-set="${r.id}" value="${esc(r.reps)}" inputmode="none" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1} ${sv?'repetitioner':'reps'}" autocomplete="off" placeholder="—" maxlength="5">${!plan?button(glyph('check'),'check',`data-occ="${o.id}" data-set="${r.id}" aria-label="${r.done?t('Uncheck'):t('Complete')} ${esc(displayName(o)||t('Exercise'))} set ${j+1}" aria-pressed="${r.done}"`,'check'):''}<div class="tape-anchor" data-tape="${r.id}"></div></div></div>`;}).join('')}
+  ${o.sets.map((r,j)=>{if(compact&&j!==next)return '';
+    const last=previous[j];return `<div class="set-swipe" tabindex="0" role="group" aria-keyshortcuts="Delete" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1}; ${sv?'svep i sidled eller tryck Delete för att ta bort':'swipe sideways or press Delete to remove'}" data-occ="${o.id}" data-set="${r.id}"><span class="swipe-delete" aria-hidden="true">${t('Delete')}</span><div class="set-row ${plan?'plan':''} ${hasHistory?'with-history':'no-history'} ${r.done&&M.valid(r)?'completed':''}" data-set="${r.id}">${hasHistory?(last?button(setFigure(last),'use-last',`data-occ="${o.id}" data-set="${r.id}" aria-label="${sv?'Återanvänd':'Reuse last time'} ${esc(decimal(M.label(last)))} ${sv?'för':'for'} ${esc(displayName(o)||t('Exercise'))}, set ${j+1}"`,'last mono'):'<span class="last empty-value">—</span>'):''}<div class="value-wrap">${recordIds.has(r.id)?`<span class="record-medal" aria-label="${t('Record-holding set')}">${medal}</span>`:''}<input class="set-value ${r.manualWeight?'manual':''}" id="weight-${r.id}" data-value="weight" data-occ="${o.id}" data-set="${r.id}" value="${esc(decimal(r.weight))}" inputmode="none" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1} ${sv?'vikt i kg':'weight in kg'}" autocomplete="off" placeholder="—" maxlength="12"></div><input class="set-value ${r.manualReps?'manual':''}" id="reps-${r.id}" data-value="reps" data-occ="${o.id}" data-set="${r.id}" value="${esc(r.reps)}" inputmode="none" aria-label="${esc(displayName(o)||t('Exercise'))} set ${j+1} ${sv?'repetitioner':'reps'}" autocomplete="off" placeholder="—" maxlength="5">${!plan?button(glyph('check'),'check',`data-occ="${o.id}" data-set="${r.id}" aria-label="${r.done?t('Uncheck'):t('Complete')} ${esc(displayName(o)||t('Exercise'))} set ${j+1}" aria-pressed="${r.done}"`,'check'):''}<div class="tape-anchor" data-tape="${r.id}"></div></div></div>`;}).join('')}
+    ${o.sets.filter(r=>copies.has(r.id)).map(r=>button((sv?'Ångra kopiering · set ':'Undo copy · set ')+(o.sets.indexOf(r)+1),'undo-copy',`data-occ="${o.id}" data-set="${r.id}"`,'text-button')).join('')}
+    ${plan?'':`<div class="set-comment">${lastNote?`<div>${sv?'Senast':'Last time'} · ${esc(lastNote)}</div>`:''}<textarea rows="1" id="comment-${o.id}" data-comment="${o.id}" aria-label="${comment} · ${esc(displayName(o))}" placeholder="${comment}">${esc(o.comment||'')}</textarea></div>`}
   <div class="add-set">${button(glyph('plus')+'Set','add-set',`data-occ="${o.id}" aria-label="${sv?'Lägg till ett set i':'Add a set to'} ${esc(displayName(o)||t('Exercise'))}"`,'text-button')}</div></article>`;
 }
 function exercisePage(){
@@ -147,7 +159,7 @@ function exercisePage(){
   if(!e&&!historic)return `<p>${t('This exercise is no longer available.')}</p>`+button(t('Back'),'back');
   return `<div class="editor-title">${tool('back',t('Back'),'back')}${e?`<input id="exercise-name" data-exercise-field="name" value="${esc(displayName(e))}" placeholder="${t('Exercise name')}" aria-label="${t('Exercise name')}" maxlength="160">`:`<h1>${esc(displayName(historic))}</h1>`}</div><div class="hud-rule"></div>${e?`<div class="exercise-properties">${[['equipment',M.equipment],['part',M.parts]].map(([field,values])=>`<div class="sort-pills" role="group" aria-label="${field==='part'?t('Body part'):t('Equipment')}">${values.map(value=>button(esc(category(value)),'exercise-property',`data-property="${field}" data-number="${esc(value)}" aria-pressed="${e[field]===value}"`)).join('')}</div>`).join('')}</div>`:''}
   <div class="records">${[[t('Heaviest'),rec.heaviest,x=>M.kg(x.r.weight)],[t('Set volume'),rec.volume,x=>M.kg(x.r.weight)*M.reps(x.r.reps)],[t('Est. 1RM'),rec.estimate,x=>M.estimate(x.r)]].map(([name,value,calc])=>`<div><span>${value?medal:''}${name}</span><strong class="mono">${value?decimal(M.num(calc(value))):'—'}${value?'<small>kg</small>':''}</strong>${value?`<small>${setFigure(value.r)}<br>${shortDate(value.s.started)}</small>`:''}</div>`).join('')}</div><p class="record-help">${t('Estimated 1RM uses Epley: kg × (1 + reps ÷ 30). A single rep counts its actual load.')}</p><h2 class="history-heading">${t('History')}</h2>
-  ${rec.rows.length?`<div class="exercise-history">${book.sessions.toSorted((a,b)=>b.started-a.started).filter(s=>rec.rows.some(x=>x.s.id===s.id)).map(s=>`<article><button class="past-session" data-action="open-session" data-id="${s.id}"><div class="section-line"><span>${shortDate(s.started)}</span><span>${esc(s.name)}</span></div>${rec.rows.filter(x=>x.s.id===s.id).map(x=>`<div class="past-set"><span>Set ${x.o.sets.indexOf(x.r)+1}</span><strong class="mono">${setFigure(x.r)}</strong>${[rec.heaviest,rec.volume,rec.estimate].some(v=>v?.r.id===x.r.id)?medal:''}</div>`).join('')}</button></article>`).join('')}</div>`:`<p class="empty">${t('Completed sets appear here, one per row.')}</p>`}`;
+  ${book.sessions.some(s=>s.exercises.some(o=>o.exercise===ui.page.id&&o.comment?.trim()))||rec.rows.length?`<div class="exercise-history">${book.sessions.toSorted((a,b)=>b.started-a.started).filter(s=>rec.rows.some(x=>x.s.id===s.id)||s.exercises.some(o=>o.exercise===ui.page.id&&o.comment?.trim())).map(s=>`<article><button class="past-session" data-action="open-session" data-id="${s.id}"><div class="section-line"><span>${shortDate(s.started)}</span><span>${esc(s.name)}</span></div>${s.exercises.filter(o=>o.exercise===ui.page.id&&o.comment?.trim()).map(o=>`<div class="past-note">${esc(o.comment)}</div>`).join('')}${rec.rows.filter(x=>x.s.id===s.id).map(x=>`<div class="past-set"><span>Set ${x.o.sets.indexOf(x.r)+1}</span><strong class="mono">${setFigure(x.r)}</strong>${[rec.heaviest,rec.volume,rec.estimate].some(v=>v?.r.id===x.r.id)?medal:''}</div>`).join('')}</button></article>`).join('')}</div>`:`<p class="empty">${t('Completed sets appear here, one per row.')}</p>`}`;
 }
 function historySessions(){return book.sessions.filter(s=>!ui.week||M.week(s.started)===ui.week).sort((a,b)=>b.started-a.started);}
 function languageSetting(){
@@ -188,7 +200,7 @@ function showTape(input){
   if(!input?.dataset.value||blocked)return;
   const w=getObject(),o=w?.exercises.find(o=>o.id===input.dataset.occ),index=o?.sets.findIndex(r=>r.id===input.dataset.set);if(!o||index<0)return;
   const r=o.sets[index],field=input.dataset.value;
-  if(!editing||editing.set!==r.id||editing.field!==field){editing={set:r.id,occ:o.id,field,follow:M.followers(o,index),replacing:true};
+  if(!editing||editing.set!==r.id||editing.field!==field){editing={set:r.id,occ:o.id,field,follow:M.followers(o,index,w.id===book.active?field:null),replacing:true};
     if(!r[field]){const last=M.lastSet(book,o.exercise,M.ordinal(w.exercises,o),index,ui.page.type==='workout'?Infinity:w.started,ui.page.type==='session'?w.id:null)??M.lastSet(book,o.exercise,M.ordinal(w.exercises,o),index,ui.page.type==='workout'?Infinity:w.started,ui.page.type==='session'?w.id:null,false);const fallback=last?.[field]||o.sets.slice(0,index).findLast(x=>x[field])?.[field]||(field==='reps'?'8':o.equipment==='Barbell'?'20':o.equipment==='Body weight'?'0':'10');change(()=>M.editValue(o,index,field,fallback,editing.follow,false),{redraw:false});syncValues(o);}
   }
   document.querySelectorAll('.tape-anchor').forEach(el=>{el.innerHTML='';});
@@ -197,7 +209,11 @@ function showTape(input){
   const tapeWidth=Math.min(Math.max(bounds.width+12,104),innerWidth-184),popupWidth=tapeWidth+164;
   anchor.style.width=popupWidth+'px';anchor.style.setProperty('--tape-width',tapeWidth+'px');
   anchor.style.left=Math.max(10,Math.min(innerWidth-popupWidth-10,bounds.left+bounds.width/2-tapeWidth/2-(keypadLeft?164:0)))+'px';anchor.style.top=Math.max(10,Math.min(innerHeight-240,bounds.top+bounds.height/2-115))+'px';
-  anchor.innerHTML=`<div class="tape ${keypadLeft?'keypad-left':''}" aria-label="${sv?'Justera ':''}${field==='weight'?t('Weight'):t('Rep')}${sv?'':' adjustment'}"><div class="number-pad" role="group" aria-label="${t('Number keypad')}">${['1','2','3','4','5','6','7','8','9',field==='weight'?',':'','0','⌫'].map(key=>key?button(key,'keypad',`data-key="${key}" aria-label="${key==='⌫'?t('Backspace'):key===','?t('Decimal comma'):t('Digit ')+key}"`,'mono'):'<span></span>').join('')}</div><div class="tape-grip" role="slider" tabindex="0" aria-label="${field==='weight'?t('Weight'):t('Repetitions')}; ${sv?'dra lodrätt eller använd piltangenterna':'drag vertically or use arrow keys'}" aria-valuemin="${field==='weight'?0:1}" aria-valuemax="10000" aria-valuenow="${Number(r[field].replace(',','.'))||0}"><div class="tape-numbers"></div></div></div>`;updateTape();
+  const other=field==='weight'?'reps':'weight';
+  const mate=button(esc(decimal(r[other])||'—')+(other==='weight'?' kg':' reps'),'companion',`data-target="${other}-${r.id}"`);
+  const check=ui.page.type==='session'?button(glyph('check'),'check',`data-occ="${o.id}" data-set="${r.id}" aria-label="${r.done?t('Uncheck'):t('Complete')} · ${sv?'set':'set'} ${index+1}" aria-pressed="${r.done}"`):'';
+  anchor.style.top=Math.max(6,Math.min(innerHeight-286,bounds.top+bounds.height/2-115))+'px';
+  anchor.innerHTML=`<div class="tape ${keypadLeft?'keypad-left':''}" aria-label="${sv?'Justera ':''}${field==='weight'?t('Weight'):t('Rep')}${sv?'':' adjustment'}"><div class="tape-companion">${mate}${check}</div><div class="number-pad" role="group" aria-label="${t('Number keypad')}">${['1','2','3','4','5','6','7','8','9',field==='weight'?',':'','0','⌫'].map(key=>key?button(key,'keypad',`data-key="${key}" aria-label="${key==='⌫'?t('Backspace'):key===','?t('Decimal comma'):t('Digit ')+key}"`,'mono'):'<span></span>').join('')}</div><div class="tape-grip" role="slider" tabindex="0" aria-label="${field==='weight'?t('Weight'):t('Repetitions')}; ${sv?'dra lodrätt eller använd piltangenterna':'drag vertically or use arrow keys'}" aria-valuemin="${field==='weight'?0:1}" aria-valuemax="10000" aria-valuenow="${Number(r[field].replace(',','.'))||0}"><div class="tape-numbers"></div></div></div>`;updateTape();
   input.select();
   // Keep the contextual controls above the navigation and any compact visual viewport edge.
 }
@@ -228,7 +244,7 @@ function updateTape(){
 }
 function keypad(key){if(!editing)return;const input=document.getElementById(`${editing.field}-${editing.set}`),value=input.value;let next;if(key==='⌫')next=value.slice(0,-1);else if(key===','){if(editing.field!=='weight'||/[.,]/.test(value))return;next=(value||'0')+',';}else next=editing.replacing?key:value+key;editing.replacing=false;setEdited(next);input.focus({preventScroll:true});input.setSelectionRange(next.length,next.length);}
 function syncValues(o){for(const r of o.sets)for(const field of ['weight','reps']){const el=document.getElementById(`${field}-${r.id}`);if(el){if(el!==document.activeElement)el.value=decimal(r[field]);el.classList.toggle('manual',r[field==='weight'?'manualWeight':'manualReps']);}}updateTape();}
-function setEdited(value){if(!editing)return;const o=getObject()?.exercises.find(o=>o.id===editing.occ),i=o?.sets.findIndex(r=>r.id===editing.set);if(!o||i<0)return;change(()=>M.editValue(o,i,editing.field,value,editing.follow),{redraw:false});syncValues(o);const input=document.getElementById(`${editing.field}-${editing.set}`);if(input&&input.value!==decimal(value))input.value=decimal(value);}
+function setEdited(value){if(!editing)return;const o=getObject()?.exercises.find(o=>o.id===editing.occ),i=o?.sets.findIndex(r=>r.id===editing.set);if(!o||i<0)return;copies.delete(editing.set);document.querySelector(`[data-action="undo-copy"][data-set="${editing.set}"]`)?.remove();change(()=>M.editValue(o,i,editing.field,value,editing.follow),{redraw:false});syncValues(o);const input=document.getElementById(`${editing.field}-${editing.set}`);if(input&&input.value!==decimal(value))input.value=decimal(value);}
 function closeTape(){editing=null;document.querySelectorAll('.tape-anchor').forEach(el=>el.innerHTML='');}
 function deleteSet(occurrenceId,setId){
   const o=getObject()?.exercises.find(o=>o.id===occurrenceId),at=o?.sets.findIndex(r=>r.id===setId);if(!o||at<0)return;
@@ -289,7 +305,7 @@ document.addEventListener('click',async event=>{
   const brand=event.target.closest('.brand');if(brand){event.preventDefault();ui.trail=[];delete ui.returnTo;navigate(null,'workouts');return;}
   const b=event.target.closest('[data-action]');if(!b)return;
   const a=b.dataset.action,w=getObject(),o=w?.exercises.find(o=>o.id===b.dataset.occ),r=o?.sets.find(r=>r.id===b.dataset.set);
-  if(!['tape-value','keypad','close-tape','fullscreen'].includes(a))closeTape();
+  if(!['companion','tape-value','keypad','close-tape','fullscreen'].includes(a))closeTape();
   switch(a){
     case 'new-workout':{const w={id:M.id(),name:'',exercises:[]};if(change(()=>book.workouts.push(w))){navigate({type:'workout',id:w.id},'workouts');document.querySelector('#workout-name').focus();}break;}
     case 'edit-workout':navigate({type:'workout',id:b.dataset.id},'workouts');break;
@@ -320,8 +336,34 @@ document.addEventListener('click',async event=>{
     case 'add-set':{let row;change(()=>{const last=o.sets.at(-1);row=M.setRow(last?.weight??'',last?.reps??'');o.sets.push(row);});const input=document.getElementById(`weight-${row.id}`);input.focus();break;}
     case 'remove-set':deleteSet(o.id,r.id);break;
     case 'remove-occurrence':{const at=w.exercises.indexOf(o),group=o.group,members=w.exercises.filter(x=>group&&x.group===group).map(x=>x.id);removeWithUndo(`${displayName(o)} ${sv?'har tagits bort':'removed'}`,()=>{w.exercises.splice(at,1);M.normalizeGroups(w.exercises);},()=>{w.exercises.splice(Math.min(at,w.exercises.length),0,o);if(group)w.exercises.forEach(x=>{if(members.includes(x.id))x.group=group;});});break;}
-    case 'use-last':{const last=M.lastSet(book,o.exercise,M.ordinal(w.exercises,o),o.sets.indexOf(r),ui.page.type==='workout'?Infinity:w.started,ui.page.type==='session'?w.id:null);if(last)change(()=>{const index=o.sets.indexOf(r),follow=M.followers(o,index);M.editValue(o,index,'weight',last.weight,follow);M.editValue(o,index,'reps',last.reps,follow);});break;}
-    case 'check':if(!r.done&&!M.valid(r)){const field=M.kg(r.weight)===null?'weight':'reps';document.getElementById(`${field}-${r.id}`).focus();}else change(()=>{r.done=!r.done;if(r.done&&book.active===w.id)w.last=Date.now();});break;
+    case 'compact':focusSet=focusSet?.session===w.id?null:{session:w.id};render();break;
+    case 'step-previous':case 'step-next':{
+      const pending=w.exercises.filter(o=>o.sets.some(r=>!r.done));
+      const i=Math.max(0,pending.findIndex(x=>x.id===focusSet.occ));
+      focusSet.occ=pending[(i+(a==='step-next'?1:-1)+pending.length)%pending.length].id;
+      render();break;
+    }
+    case 'companion':document.getElementById(b.dataset.target).focus({preventScroll:true});break;
+    case 'use-last':{
+      const i=o.sets.indexOf(r),last=M.lastSet(book,o.exercise,M.ordinal(w.exercises,o),i,ui.page.type==='workout'?Infinity:w.started,ui.page.type==='session'?w.id:null);
+      if(last)change(()=>{const patch=M.copyPrevious(o,i,last,w.id===book.active);if(patch?.length)copies.set(r.id,patch);});
+      break;
+    }
+    case 'undo-copy':change(()=>{M.undoCopy(o,copies.get(r.id)||[]);copies.delete(r.id);});break;
+    case 'undo-check':if(focusSet?.checked?.row?.done)change(()=>{
+      const previous=focusSet.checked;previous.row.done=false;w.last=previous.last;focusSet.occ=previous.occ;delete focusSet.checked;
+    });break;
+    case 'check':if(!r.done&&!M.valid(r)){const field=M.kg(r.weight)===null?'weight':'reps';document.getElementById(`${field}-${r.id}`).focus();}else change(()=>{
+      r.done=!r.done;
+      if(r.done&&book.active===w.id){
+        if(focusSet?.session===w.id){
+          const group=o.group?w.exercises.filter(x=>x.group===o.group):[o];
+          const next=group.filter(x=>x.sets.some(r=>!r.done)).sort((a,b)=>a.sets.findIndex(r=>!r.done)-b.sets.findIndex(r=>!r.done))[0];
+          focusSet={session:w.id,occ:next?.id,checked:{row:r,occ:o.id,last:w.last}};
+        }
+        w.last=Date.now();
+      }
+    });break;
     case 'delete-object':{const plan=ui.page.type==='workout',list=plan?book.workouts:book.sessions,index=list.indexOf(w),wasActive=book.active===w.id;removeWithUndo(`${w.name||t('Workout')} ${wasActive?(sv?'har avbrutits':'cancelled'):(sv?'har tagits bort':'deleted')}`,()=>{list.splice(index,1);if(wasActive)book.active=null;},()=>{list.splice(Math.min(index,list.length),0,w);if(wasActive&&!book.active)book.active=w.id;});navigate(null,plan?'workouts':'history');break;}
     case 'delete-exercise':{const e=book.exercises.find(x=>x.id===b.dataset.id),at=book.exercises.indexOf(e);removeWithUndo(`${e.name||t('Exercise')} removed from catalogue; workout snapshots kept`,()=>book.exercises.splice(at,1),()=>book.exercises.splice(at,0,e));navigate(null,'exercises');break;}
     case 'undo':if(undo){const action=undo.restore;undo=null;change(action);}break;
@@ -352,6 +394,10 @@ document.addEventListener('beforeinput',event=>{
 });
 document.addEventListener('input',event=>{
   const el=event.target;
+  if(el.dataset.comment){
+    const occurrence=getObject().exercises.find(o=>o.id===el.dataset.comment);
+    change(()=>occurrence.comment=el.value,{redraw:false});return;
+  }
   if(el.dataset.value){if(!editing||editing.set!==el.dataset.set||editing.field!==el.dataset.value)showTape(el);setEdited(el.value);return;}
   if(el.id==='query'||el.id==='pick-query'){ui[el.id==='query'?'query':'pickQuery']=el.value;render();return;}
   if(el.dataset.draft){ui[el.dataset.draft]=el.value;saveUI();return;}
