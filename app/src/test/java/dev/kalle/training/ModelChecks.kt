@@ -2,6 +2,82 @@ package dev.kalle.training
 import org.junit.Test
 import org.junit.Assert.*
 class ModelChecks {
+    @Test fun lastCommentSkipsBlankSessionsAndUsesOnlyTheEarlierMatchingBlock() {
+        fun past(time: Long, first: String, second: String) = Session(name = "Day $time", started = time,
+            exercises = listOf(o.copy(comment = first), o.copy(id = id(), sets = emptyList(), comment = second)))
+        val current = past(40, "In progress", "Also in progress")
+        val book = Book(sessions = listOf(past(10, "Old", "Old second"), past(30, "  ", "New second"), current,
+            past(20, "Stopped early", ""), past(50, "Later", "Later second")))
+        val history = History(book, current.started, current.id)
+        assertEquals("Stopped early", history.lastComment(e.id, 0))
+        assertEquals("New second", history.lastComment(e.id, 1))
+        assertNull(history.lastComment("another", 0))
+        assertNull(History(book, 10).lastComment(e.id, 0))
+    }
+
+    @Test fun commentsStayWithOneBlockAndDoNotCountAsCompletedSets() {
+        val note = "Stopped because it hurt.\nTried a lighter weight."
+        val skipped = o.copy(id = id(), sets = listOf(SetRow(done = false)), comment = note)
+        val partial = Session(name = "Short session", started = 20, exercises = listOf(skipped))
+        val repeated = Session(name = "Two blocks", started = 10, exercises = listOf(o.copy(comment = "Warm-up"), skipped))
+        val empty = Session(name = "No work", started = 30, exercises = listOf(skipped.copy(comment = "")))
+        val book = Book(sessions = listOf(repeated, empty, partial))
+        val saved = Codec.decode(Codec.encode(book))
+        assertEquals(book, saved)
+        val history = saved.exerciseHistory(e.id)
+        assertEquals(listOf(partial, repeated), history.map { it.first })
+        assertEquals(listOf("Warm-up", note), history.last().second.map { it.comment })
+        assertEquals(2, saved.records(e.id).size)
+        assertEquals(0.0, partial.lifted(), 0.0)
+        assertTrue(saved.exerciseHistory("other").isEmpty())
+
+        val plan = Workout(exercises = listOf(o))
+        assertEquals("", saved.started(plan, 40).sessions.last().exercises.single().comment)
+        assertEquals("", saved.newOccurrence(e).comment)
+        val again = saved.again(repeated)
+        assertTrue(again.sessions.last().exercises.all { it.comment.isEmpty() })
+        assertEquals(repeated, again.sessions.first())
+        assertFalse(Codec.encode(Book(sessions = listOf(empty))).contains("\"comment\""))
+    }
+
+    @Test fun undoOnlyResumesTheCancelledWorkoutIfNothingElseStarted() {
+        val cancelled = Session(name = "A", started = 10, lastCompleted = 15, exercises = emptyList())
+        val original = Book(sessions = listOf(cancelled), activeId = cancelled.id)
+        val after = Book()
+        assertEquals(original, after.restoreSession(cancelled, original, 20))
+        val finished = after.started(Workout(name = "B"), 21).ended(30)
+        val restored = finished.restoreSession(cancelled, original, 20)
+        assertNull(restored.activeId)
+        assertEquals(listOf(30L, 20L), restored.sessions.map { it.ended })
+        assertEquals(restored, restored.restoreSession(cancelled, original, 20))
+        val old = restored.sessions.last()
+        assertNull(after.restoreSession(old, restored, 40).activeId)
+    }
+
+    @Test fun addingAndReplacingInHistoryOnlyUseEarlierTraining() {
+        fun bench(time: Long, weight: String, reps: String, count: Int) = Session(name = "Bench", started = time,
+            exercises = listOf(o.copy(sets = List(count) { SetRow(weight = weight, reps = reps, done = true) })))
+        val earlier = bench(10, "40", "8", 1)
+        val old = o.copy(exerciseId = "squat", name = "Squat")
+        val target = Session(name = "Middle", started = 20, exercises = listOf(old))
+        val book = Book(sessions = listOf(earlier, target, bench(20, "60", "6", 2), bench(30, "90", "4", 4)))
+        fun changes(b: Book, skip: String?) = listOf(
+            b.newOccurrence(e, target.exercises, skip),
+            b.replaced(target.exercises, old.id, e, skip).single()
+        )
+        for (row in changes(book, target.id)) {
+            val set = row.sets.single()
+            assertEquals("40kg×8", set.summary())
+            assertEquals(set.summary(), set.previous)
+            assertFalse(set.touched)
+        }
+        for (row in changes(book.copy(sessions = book.sessions - earlier), target.id)) {
+            assertEquals(3, row.sets.size)
+            assertTrue(row.sets.all { it.weight.isEmpty() && it.reps.isEmpty() && it.previous.isEmpty() })
+        }
+        for (row in changes(book, null)) assertEquals(List(4) { "90kg×4" }, row.sets.map { it.summary() })
+    }
+
     @Test fun contextualCreationUsesFinalDraftExactlyOnceAndKeepsReplacementPosition() {
         val custom = Exercise(name="Final body weight name",equipment="Body weight")
         val old = Occurrence(exerciseId="old",name="Old",equipment="Barbell",group="pair")

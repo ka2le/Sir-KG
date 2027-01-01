@@ -132,6 +132,9 @@ internal fun categoryLabel(value: String): String {
 
 internal fun String.decimalLabel() = if (AppLanguage.swedish) replace('.', ',') else this
 
+/** Match the comma on the numeric keypad without changing the saved or exported value. */
+internal fun String.editorLabel() = replace('.', ',')
+
 // Translate only unedited built-ins, including their historical snapshots. User names are literal.
 private val defaultNames = classics().associate { it.id to it.name }
 private val classicNames = listOf(

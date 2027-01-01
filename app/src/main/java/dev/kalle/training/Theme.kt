@@ -2,6 +2,7 @@ package dev.kalle.training
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -37,6 +38,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
@@ -62,7 +68,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlin.math.min
 
 /*
@@ -296,12 +307,14 @@ fun figure(kg: String, reps: String, color: Color = Ink, quiet: Color = color.co
     withStyle(SpanStyle(color = quiet)) { append("×") }
     withStyle(SpanStyle(color = color)) { append(reps) }
 }
-fun figure(set: SetRow, color: Color = Ink, quiet: Color = color.copy(alpha = .62f)) =
-    figure(set.load()?.let(::number) ?: set.weight.ifBlank { "–" }, set.count()?.toString() ?: set.reps.ifBlank { "–" }, color, quiet)
+fun figure(set: SetRow, color: Color = Ink, quiet: Color = color.copy(alpha = .62f), inEditor: Boolean = false): AnnotatedString {
+    val weight = set.load()?.let(::number) ?: set.weight.ifBlank { "–" }
+    return figure(if (inEditor) weight.editorLabel() else weight, set.count()?.toString() ?: set.reps.ifBlank { "–" }, color, quiet)
+}
 
 /** One set written the app's way; shrinks to fit rather than wrapping. */
-@Composable fun SetFigure(set: SetRow, modifier: Modifier = Modifier, color: Color = Ink, size: TextUnit = 16.sp, min: TextUnit = 10.sp, align: TextAlign = TextAlign.Start) {
-    BasicText(figure(set, color), modifier, style = Figures.copy(fontSize = size, textAlign = align), maxLines = 1, softWrap = false,
+@Composable fun SetFigure(set: SetRow, modifier: Modifier = Modifier, color: Color = Ink, size: TextUnit = 16.sp, min: TextUnit = 10.sp, align: TextAlign = TextAlign.Start, inEditor: Boolean = false) {
+    BasicText(figure(set, color, inEditor = inEditor), modifier, style = Figures.copy(fontSize = size, textAlign = align), maxLines = 1, softWrap = false,
         autoSize = TextAutoSize.StepBased(minFontSize = min, maxFontSize = size, stepSize = 1.sp))
 }
 
@@ -346,14 +359,20 @@ private val PrimaryShape = hud(16.dp, 4.dp)
 }
 /** A name edited where it is shown: no box, the text itself is the field. */
 @Composable fun TitleField(value: String, change: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, size: TextUnit = 22.sp) {
+    InlineField(value, change, placeholder, modifier, singleLine = true,
+        style = TextStyle(color = Ink, fontFamily = Sans, fontSize = size, fontWeight = FontWeight.SemiBold))
+}
+
+@Composable internal fun InlineField(value: String, change: (String) -> Unit, placeholder: String, modifier: Modifier,
+                                    singleLine: Boolean, style: TextStyle, description: String = placeholder) {
     val focus = LocalFocusManager.current
-    BasicTextField(value, change, modifier.heightIn(min = 48.dp).semantics { contentDescription = placeholder }, singleLine = true,
-        textStyle = TextStyle(color = Ink, fontFamily = Sans, fontSize = size, fontWeight = FontWeight.SemiBold),
+    BasicTextField(value, change, modifier.heightIn(min = 48.dp).semantics { contentDescription = description }, singleLine = singleLine,
+        textStyle = style,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), cursorBrush = SolidColor(Sky),
         decorationBox = { inner ->
             Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(placeholder, color = Quiet, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (value.isEmpty()) Text(placeholder, color = Quiet, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
                 inner()
             }
         })
@@ -372,11 +391,26 @@ private val PrimaryShape = hud(16.dp, 4.dp)
         })
 }
 /** Single choice among a few visible options: a strip of cut plates, the chosen one lit. */
-@Composable fun Pills(options: List<String>, selected: String, modifier: Modifier = Modifier, label: (String) -> String = { it }, choose: (String) -> Unit) {
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+@Composable fun Pills(options: List<String>, selected: String, modifier: Modifier = Modifier, label: (String) -> String = { it }, scrollKey: String? = null, choose: (String) -> Unit) {
+    val prefs = LocalContext.current.getSharedPreferences("scroll", 0)
+    val scroll = if (scrollKey == null) rememberScrollState() else remember(scrollKey) { ScrollState(prefs.getInt(scrollKey, 0)) }
+    var selectedEnd by remember(scroll) { mutableIntStateOf(0) }
+    if (scrollKey != null) LaunchedEffect(scroll) {
+        // Only scroll this strip. Bringing an item into view through all its ancestors
+        // would also pull a returning reader up from the session list.
+        if (!prefs.contains(scrollKey) && selected in options) {
+            snapshotFlow { selectedEnd > 0 && scroll.viewportSize > 0 }.first { it }
+            scroll.scrollTo((selectedEnd - scroll.viewportSize).coerceAtLeast(0))
+        }
+        snapshotFlow { scroll.value }.drop(1).collect { prefs.edit().putInt(scrollKey, it).apply() }
+    }
+    Row(modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { option ->
             val on = option == selected
-            Box(Modifier.clip(Tag).background(if (on) Sky else Panel).selectable(on, role = Role.RadioButton) { choose(option) }
+            val anchor = if (on && scrollKey != null) Modifier.onGloballyPositioned {
+                selectedEnd = it.positionInParent().x.toInt() + it.size.width
+            } else Modifier
+            Box(anchor.clip(Tag).background(if (on) Sky else Panel).selectable(on, role = Role.RadioButton) { choose(option) }
                 .heightIn(min = 44.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                 Text(label(option), color = if (on) Night else Ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
             }
@@ -385,15 +419,41 @@ private val PrimaryShape = hud(16.dp, 4.dp)
 }
 /** Overview tabs under the thumb. The chosen one wears the bow tie and a lit indicator. */
 @Composable fun TabBar(tabs: List<String>, selected: String, modifier: Modifier = Modifier, choose: (String) -> Unit) {
-    Row(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp).clip(CardShape).background(Panel).padding(4.dp).selectableGroup()) {
-        tabs.forEach { tab ->
-            val on = tab == selected
-            Row(Modifier.weight(1f).height(50.dp).clip(Soft).then(if (on) Modifier.background(Raised).drawBehind {
-                val w = 26.dp.toPx(); drawRect(Sky, Offset((size.width - w) / 2f, size.height - 3.dp.toPx()), Size(w, 3.dp.toPx()))
-            } else Modifier).selectable(on, role = Role.Tab) { choose(tab) },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                if (on) Glyph(Mark.Bow, Sky, Modifier.padding(end = 6.dp).size(16.dp))
-                Text(tabLabel(tab), color = if (on) Ink else Quiet, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    BoxWithConstraints(modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)) {
+        val measure = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val style = LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        // Reserve room for every possible selection so the targets never jump on a tap.
+        val widths = tabs.map { with(density) { measure.measure(tabLabel(it), style).size.width.toDp() } }
+        val cell = (maxWidth - 32.dp) / tabs.size
+        val stacked = widths.any { it + 22.dp > cell }
+        val tight = widths.any { it + 6.dp > cell }
+        val margin = if (tight) 4.dp else 12.dp
+        Row(Modifier.fillMaxWidth().padding(horizontal = margin).clip(CardShape).background(Panel).padding(4.dp)
+            .height(IntrinsicSize.Min).selectableGroup()) {
+            tabs.forEachIndexed { index, tab ->
+                val on = tab == selected
+                val weight = if (tight) (widths[index] + 8.dp).value else 1f
+                val target = Modifier.weight(weight).fillMaxHeight().heightIn(min = 50.dp).clip(Soft)
+                    .then(if (on) Modifier.background(Raised).drawBehind {
+                        val w = 26.dp.toPx(); drawRect(Sky, Offset((size.width - w) / 2f, size.height - 3.dp.toPx()), Size(w, 3.dp.toPx()))
+                    } else Modifier).selectable(on, role = Role.Tab) { choose(tab) }
+                val label: @Composable () -> Unit = {
+                    Text(tabLabel(tab), color = if (on) Ink else Quiet, fontSize = 15.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, textAlign = TextAlign.Center)
+                }
+                if (stacked) {
+                    Column(target.padding(start = 2.dp, end = 2.dp, top = 3.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (on) Glyph(Mark.Bow, Sky, Modifier.size(16.dp)) else Spacer(Modifier.height(16.dp))
+                        label()
+                    }
+                } else {
+                    Row(target, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        if (on) Glyph(Mark.Bow, Sky, Modifier.padding(end = 6.dp).size(16.dp))
+                        label()
+                    }
+                }
             }
         }
     }
@@ -403,15 +463,24 @@ fun clock(millis: Long): String {
     val s = (millis / 1000).coerceAtLeast(0)
     return if (s >= 3600) "${s / 3600}:${(s % 3600 / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}" else "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
 }
-/** The current time, ticking once a second while shown. */
-@Composable fun ticking(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+/** Read the wall clock on each start so time away still counts. Only readers recompose. */
+@Composable internal fun rememberWorkoutTime(since: Long, readTime: () -> Long = System::currentTimeMillis): LongState {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now = remember(since) { mutableLongStateOf(readTime()) }
+    LaunchedEffect(lifecycle, since, readTime) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val time = readTime()
+                now.longValue = time
+                delay(1_000L - Math.floorMod(time - since, 1_000L))
+            }
+        }
+    }
     return now
 }
 /** Time since the last completed set; informational only. */
 @Composable fun RestChip(since: Long, modifier: Modifier = Modifier) {
-    val time = clock(ticking() - since)
+    val time = clock(rememberWorkoutTime(since).longValue - since)
     Row(modifier.clip(Tag).background(Raised).semantics(mergeDescendants = true) { contentDescription = (if (AppLanguage.swedish) "Vila $time" else "Rest $time") }.padding(start = 9.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Glyph(Mark.Clock, Sky, Modifier.padding(end = 6.dp).size(15.dp))

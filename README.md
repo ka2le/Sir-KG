@@ -1,6 +1,12 @@
 # Sir KG
 
-## Android release — 8 December 2026
+## Android 0.1.4
+
+Add exercise comments, use the floating workout controls and copy a previous set without overwriting planned progressions. Completed workouts can appear in Calendars.
+
+[Download the latest release](https://github.com/ka2le/Sir-KG/releases/latest)
+
+### Earlier release — 8 December 2026
 
 PDF/CSV history export and print-friendly workout/session PDFs, with the current export controls and their tests included in public source. See [verified 0.1.2 source and APK notes](RELEASE-2026-12-08.md).
 

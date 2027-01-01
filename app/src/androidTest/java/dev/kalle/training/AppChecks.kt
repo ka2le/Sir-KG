@@ -10,7 +10,7 @@ class AppChecks:Instrumentation(){
  private var passed=0
  private var mode=""
  override fun onCreate(arguments:Bundle?){mode=arguments?.getString("mode")?:"";super.onCreate(arguments);start()}
- override fun onStart(){try{if(mode=="selected")selectedChecks()else if(mode=="tape")tapeChecks()else if(mode=="keypad")keypadChecks()else if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
+ override fun onStart(){try{if(mode=="recovery")recoveryChecks()else if(mode=="layouts")layoutChecks()else if(mode=="selected")selectedChecks()else if(mode=="tape")tapeChecks()else if(mode=="keypad")keypadChecks()else if(mode=="cleanup")cleanupChecks()else if(mode=="compact")compactChecks()else checks();finish(Activity.RESULT_OK,Bundle().apply{putString("stream","\n$passed native checks passed.\n")})}catch(e:Throwable){capture("failure");finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream",e.stackTraceToString())})}}
  private fun check(label:String,value:Boolean){require(value){label};passed++;sendStatus(0,Bundle().apply{putString("stream","PASS $label\n")})}
  private fun await(label:String,f:()->Boolean){val until=SystemClock.uptimeMillis()+15000;while(SystemClock.uptimeMillis()<until){if(f())return;SystemClock.sleep(120)};error("Timed out: $label")}
  private fun root():Node?{if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.clearCache();return uiAutomation.rootInActiveWindow}
@@ -36,6 +36,129 @@ class AppChecks:Instrumentation(){
  private fun launch():MainActivity{shell("cmd statusbar collapse");return startActivitySync(Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity}
  private fun fresh(book:Book){Store(targetContext).change{book};targetContext.getSharedPreferences("view",0).edit().clear().commit();targetContext.getSharedPreferences("scroll",0).edit().clear().commit()}
 
+ /** A physical tap must reach a visible Undo behind a focusable editor window. */
+ private fun recoveryChecks() {
+  val bench = Occurrence(exerciseId="classic-0", name="Bench press", equipment="Barbell",
+      sets=List(3) { SetRow(weight="52.5", reps="8") })
+  val row = Occurrence(exerciseId="classic-4", name="Row", equipment="Dumbbell",
+      sets=listOf(SetRow(weight="40", reps="10")))
+  val w = Workout(name="Upper A", exercises=listOf(bench,row))
+  fresh(Book(workouts=listOf(w)))
+  val activity = launch()
+  fun bounds(label: String): android.graphics.Rect {
+   await(label) { find(label) != null }
+   return android.graphics.Rect().also { find(label)!!.getBoundsInScreen(it) }
+  }
+  fun touch(r: android.graphics.Rect) {
+   shell("input tap ${r.centerX()} ${r.centerY()}")
+   waitForIdleSync()
+   SystemClock.sleep(350)
+  }
+  fun rows() = activity.store.book.let { book ->
+   book.sessions.firstOrNull { it.id==book.activeId }?.exercises ?: book.workouts.single().exercises
+  }
+  fun undoWithKeypad(reps: String, digit: String, name: String) {
+   val undo = bounds("Undo")
+   tap("Reps, set 1: $reps")
+   tap("Digit $digit")
+   capture("undo-$name")
+   touch(undo)
+   check("One Undo tap restores only the deletion during $name",
+      rows().first().sets.size==3 && rows().first().sets.first().reps==digit && find("Digit $digit")==null)
+  }
+  tap("Edit Upper A")
+  swipeAway("Reps, set 3: 8")
+  undoWithKeypad("8","9","preparation")
+  tap("Bench press settings")
+  tap("Superset with…")
+  check("The cue identifies the link control",find("Tap the link icon to pair with Bench press")!=null)
+  tap("Superset Row with Bench press")
+  tap("Done")
+  check("Chain control still pairs the two lifts",rows()[0].group!=null && rows()[0].group==rows()[1].group)
+  reveal("Start workout")
+  tap("Start workout")
+  swipeAway("Reps, set 3: 8")
+  undoWithKeypad("9","7","training")
+  val settings = bounds("Row settings")
+  tap("Weight, set 1: 52.5 kg")
+  capture("decimal-tape")
+  touch(bounds("Digit 6"))
+  check("A key covering the first card keeps the tap",rows().first().sets.first().weight=="6" && find("Digit 1")!=null)
+  touch(settings)
+  check("A tap outside the keypad closes it without activating a control",find("Digit 1")==null && find("Replace exercise")==null)
+  tap("Row settings")
+  tap("Remove from workout")
+  undoWithKeypad("7","8","paired-exercise")
+  check("Undo restores the linked partner",rows().size==2 && rows()[0].group==rows()[1].group)
+  tap("Complete set 6 kg, 8 reps")
+  tap("Complete set 40 kg, 10 reps")
+  val before = rows()
+  reveal("Add exercise")
+  tap("Add exercise")
+  tap("Bench press")
+  tap("Row")
+  tap("Deadlift")
+  back()
+  check("Back commits mixed picker changes",rows().single().name=="Deadlift")
+  tap("Undo")
+  check("Both checked lifts return in order and the addition stays",rows().take(2)==before && rows().last().name=="Deadlift")
+  capture("restored-logs")
+ }
+
+ /** Native layout fixture for checking system text scaling and narrow displays. */
+ private fun layoutChecks() {
+  val long = Exercise(name="Seated cable row with rope attachment, wide grip",equipment="Other",part="Core")
+  val bench = Occurrence(exerciseId=long.id,name=long.name,equipment=long.equipment,
+      sets=listOf(SetRow(weight="57.5",reps="8",done=true)))
+  val w = Workout(name="Upper A",exercises=listOf(bench))
+  val yesterday = java.time.LocalDate.now().minusDays(1)
+  fun time(m: Int) = yesterday.atTime(8,m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+  val past = listOf(35,38).map { m -> Session(name=w.name,exercises=w.exercises,started=time(m),ended=time(m+1)) }
+  val active = Session(name="Upper B",exercises=emptyList())
+  fresh(Book(exercises=listOf(long)+classics(),workouts=listOf(w),sessions=past+active,activeId=active.id))
+  launch()
+  tap("Start Upper A")
+  capture("switch")
+  back()
+  tap("Edit Upper A")
+  tap("${long.name} settings")
+  tap("Replace exercise")
+  tap("Find or create an exercise")
+  waitForIdleSync()
+  SystemClock.sleep(900)
+  tap("Replace ${long.name}")
+  await("revealed full replacement name") { find(long.name)!=null }
+  capture("replacement")
+  back()
+  tap("Back")
+  tap("Back")
+  tap("History")
+  await("visible weekly chart") { find("Last 6 weeks")!=null }
+  capture("chart")
+  tap("Exercises")
+  await("visible catalogue") { find("Find an exercise")!=null }
+  capture("tabs")
+  tap(long.name)
+  await("visible record tiles") { find("Heaviest")!=null }
+  capture("records")
+  reveal("08:35")
+  check("Identical dates and workout names expose start times",find("08:35")!=null && find("08:38")!=null)
+  capture("times")
+  tap("08:35")
+  await("earlier session") { find("Workout settings")!=null }
+  back()
+  await("return to earlier start") { find("08:35")!=null }
+  check("Back from a session returns to the exercise",find("08:35")!=null)
+  capture("return")
+  tap("08:38")
+  await("later session") { find("Workout settings")!=null }
+  tap("Back")
+  await("return to later start") { find("08:38")!=null }
+  check("Toolbar Back returns to the same exercise",find("08:38")!=null)
+  back()
+  tap("History")
+ }
+
  private fun selectedChecks(){
   val w=Workout(name="Context workout")
   val monday=java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
@@ -58,7 +181,7 @@ class AppChecks:Instrumentation(){
   check("Custom replacement replaces just the requested occurrence",a.store.book.workouts.single().exercises.single().name=="Replacement")
   back();tap("Exercises");tap("New exercise");name("Catalogue only");back();tap("Back")
   check("Standalone creation stays catalogue-only",a.store.book.workouts.single().exercises.size==1&&a.store.book.exercises.any{it.name=="Catalogue only"})
-  tap("History");val label="Week of ${shortDate(monday.minusWeeks(1))}: 1 session starts";tap(label)
+  tap("History");val label="Week of ${shortDate(monday.minusWeeks(1))}: 1 session start";tap(label)
   check("Selecting a week reveals only its matching session starts",find("Earlier partial")!=null&&find("Current partial")==null&&find("Partial")!=null)
   capture("selected-history");tap("Earlier partial");back()
   check("Returning from session preserves selected week",find("Earlier partial")!=null&&find("Current partial")==null&&find("All sessions")!=null)
@@ -194,7 +317,7 @@ class AppChecks:Instrumentation(){
   reveal("Start workout");tap("Start workout");await("new workout"){a.store.book.activeId!=null}
   check("Starting a workout resets values to prefilled",a.store.book.sessions.last().exercises.first().sets.none{it.touched})
   tap("Weight, set 1: 4 kg");tap("Digit 7");back()
-  check("Fresh-session defaults below follow the first edited row",a.store.book.sessions.last().exercises.first().sets.all{it.weight=="7"})
+  check("Fresh-session edits stop at the next different load",a.store.book.sessions.last().exercises.first().sets.map{it.weight}==listOf("7","12","12"))
   capture("keypad-live")
  }
 

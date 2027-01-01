@@ -27,9 +27,12 @@ class LanguageUiChecks {
             ui.onNodeWithText("History").performClick()
             ui.onNodeWithContentDescription("History options").performClick()
             ui.onNodeWithText("Export as PDF").assertDoesNotExist()
+            ui.onNodeWithText("Share workout history with Calendar").assertIsOn().performClick().assertIsOff()
             ui.onNodeWithText("App language").performClick()
             ui.onNodeWithText("Svenska").performClick()
             ui.onNodeWithText("Appspråk").assertIsDisplayed()
+            ui.onNodeWithText("Dela träningshistorik med Kalender").assertIsOff()
+            ui.runOnIdle { assertFalse(WorkoutCalendar.enabled(context.applicationContext)) }
             ui.onNodeWithText("Här visas dina träningspass.").assertIsDisplayed()
             ui.runOnIdle {
                 AppLanguage.restore(null)
@@ -37,6 +40,7 @@ class LanguageUiChecks {
                 assertTrue(AppLanguage.swedish)
             }
             ui.onNodeWithText("English").performClick()
+            ui.onNodeWithText("Share workout history with Calendar").assertIsOff().performClick().assertIsOn()
             ui.onNodeWithText("Your training sessions will appear here.").assertIsDisplayed()
             ui.runOnIdle {
                 AppLanguage.load(context)

@@ -1,7 +1,5 @@
 package dev.kalle.training
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -29,6 +27,7 @@ data class SetRow(val id: String = id(), val weight: String = "0", val reps: Str
     fun load(): Double? = parseKg(weight)
     fun count(): Int? = parseReps(reps)
     fun valid() = load() != null && count() != null
+    val completed get() = done && valid()
     /** Every set is written the same way across the app: 18kg×4. */
     fun summary() = setLabel(load()?.let(::number) ?: weight.ifBlank { "–" }, count()?.toString() ?: reps.ifBlank { "–" })
     /** The same set for screen readers: "18 kg, 4 reps". */
@@ -37,8 +36,9 @@ data class SetRow(val id: String = id(), val weight: String = "0", val reps: Str
 }
 fun setLabel(kg: String, reps: String) = "${kg}kg×$reps"
 
-/** [group] links occurrences into a superset; a group needs two or more members to count. */
-data class Occurrence(val id: String = id(), val exerciseId: String, val name: String, val equipment: String, val sets: List<SetRow> = listOf(SetRow(), SetRow(), SetRow()), val group: String? = null)
+/** [group] links superset partners. A [comment] belongs only to this block in one session. */
+data class Occurrence(val id: String = id(), val exerciseId: String, val name: String, val equipment: String,
+                      val sets: List<SetRow> = listOf(SetRow(), SetRow(), SetRow()), val group: String? = null, val comment: String = "")
 data class Workout(val id: String = id(), val name: String = "", val exercises: List<Occurrence> = emptyList())
 data class Session(val id: String = id(), val templateId: String? = null, val name: String, val started: Long = System.currentTimeMillis(), val ended: Long? = null, val exercises: List<Occurrence>, val lastCompleted: Long? = null) {
     val complete get() = exercises.isNotEmpty() && exercises.all { it.sets.isNotEmpty() && it.sets.all { s -> s.done && s.valid() } }
@@ -107,7 +107,7 @@ fun List<Occurrence>.tidyGroups(): List<Occurrence> {
 
 private val heaviestFirst = compareBy<SetRow>({ it.load() }, { it.count() })
 /** The completed sets that count: checked, with a valid load and reps. */
-fun Occurrence.completed() = sets.filter { it.done && it.valid() }
+fun Occurrence.completed() = sets.filter { it.completed }
 /** The set a score card shows: a record-holding set if there is one, otherwise the heaviest (more reps break ties). */
 fun Occurrence.bestSet(records: Set<String> = emptySet()): SetRow? = completed().let { done -> done.filter { it.id in records }.maxWithOrNull(heaviestFirst) ?: done.maxWithOrNull(heaviestFirst) }
 /** Total kilograms moved: load × reps over every completed set. */
@@ -161,13 +161,63 @@ object Scale {
 fun List<Double>.nearest(value: Double): Int = indices.minByOrNull { abs(this[it] - value) } ?: 0
 fun List<Int>.nearestCount(value: Int): Int = indices.minByOrNull { abs(this[it] - value) } ?: 0
 
-/** A manually edited or completed row ends the run, for both columns. */
-fun Occurrence.followers(index: Int, field: Field): Set<String> = sets.drop(index + 1).takeWhile { !it.touched }.map { it.id }.toSet()
+private fun SetRow.matchesTarget(original: SetRow, field: Field): Boolean {
+    if (text(field).isBlank() || text(field) == original.text(field)) return true
+    // A comma, decimal point or trailing zero does not make a different load.
+    return when (field) {
+        Field.Weight -> load()?.equals(original.load()) == true
+        Field.Reps -> count()?.equals(original.count()) == true
+    }
+}
+
+/** Manual and completed rows stop both columns. In a live workout, a different target stops just its column. */
+fun Occurrence.followers(index: Int, field: Field, activeSession: Boolean = false): Set<String> =
+    sets.drop(index + 1).takeWhile { !it.touched && (!activeSession || it.matchesTarget(sets[index], field)) }
+        .mapTo(mutableSetOf()) { it.id }
 fun Occurrence.withValue(setId: String, field: Field, value: String, followers: Set<String>, manual: Boolean = true) = copy(sets = sets.map {
     when { it.id == setId -> it.with(field, value, manual); it.id in followers && !it.touched -> it.with(field, value, false); else -> it }
 })
-/** A single edit: untouched prefilled rows underneath take the value and remain automatic. */
-fun Occurrence.edited(index: Int, field: Field, value: String) = withValue(sets[index].id, field, value, followers(index, field))
+/** A single edit: eligible rows underneath take the value and remain automatic. */
+fun Occurrence.edited(index: Int, field: Field, value: String, activeSession: Boolean = false) =
+    withValue(sets[index].id, field, value, followers(index, field, activeSession))
+
+/** Undo one comparison tap, including only the automatic values that followed it. */
+internal class PreviousSetCopy private constructor(
+    val occurrenceId: String,
+    private val copied: SetRow,
+    private val originals: Map<String, SetRow>
+) {
+    val setId get() = copied.id
+    val original get() = originals.getValue(setId)
+
+    companion object {
+        fun capture(before: Occurrence, after: Occurrence, index: Int): PreviousSetCopy? {
+            val old = before.sets[index]
+            val copied = after.sets[index]
+            if (!old.completed || (old.load() == copied.load() && old.count() == copied.count())) return null
+            val changed = before.sets.filterIndexed { i, row -> row != after.sets[i] }
+            return PreviousSetCopy(before.id, copied, changed.associateBy { it.id })
+        }
+    }
+
+    fun available(current: Occurrence) = current.id == occurrenceId && copied in current.sets
+
+    fun restore(current: Occurrence): Occurrence {
+        if (!available(current)) return current
+        return current.copy(sets = current.sets.map { row ->
+            val old = originals[row.id] ?: return@map row
+            when {
+                row.id == setId -> old
+                row.done -> row
+                // A later edit to one column owns that column, even if it matches the copied number.
+                else -> row.copy(
+                    weight = if (!row.manualWeight && row.weight == copied.weight) old.weight else row.weight,
+                    reps = if (!row.manualReps && row.reps == copied.reps) old.reps else row.reps
+                )
+            }
+        })
+    }
+}
 
 // ---- History by set position -----------------------------------------------------------------
 
@@ -186,6 +236,9 @@ class History(book: Book, before: Long = Long.MAX_VALUE, skip: String? = null) {
     }
     /** The newest occurrence of this exercise: its set count shapes a new occurrence. */
     fun latest(exerciseId: String, ordinal: Int): Occurrence? = occurrences(exerciseId, ordinal).firstOrNull { it.sets.isNotEmpty() }
+    /** Look past sessions without a comment, including ones with no completed sets. */
+    fun lastComment(exerciseId: String, ordinal: Int): String? =
+        occurrences(exerciseId, ordinal).firstOrNull { it.comment.isNotBlank() }?.comment
     /** The last time this set was actually completed. */
     fun done(exerciseId: String, ordinal: Int, index: Int): SetRow? = occurrences(exerciseId, ordinal).firstNotNullOfOrNull { o -> o.sets.getOrNull(index)?.takeIf { it.done && it.valid() } }
     /** The newest valid values for this set, completed or not. */
@@ -201,8 +254,10 @@ class History(book: Book, before: Long = Long.MAX_VALUE, skip: String? = null) {
 /** Without history a new exercise starts empty, so the first values entered flow down. Body weight starts at 0 kg added. */
 fun blankSets(equipment: String) = List(3) { SetRow(weight = if (equipment == "Body weight") "0" else "", reps = "", manualWeight = false, manualReps = false) }
 
-fun Book.newOccurrence(e: Exercise, into: List<Occurrence> = emptyList(), skip: String? = null, before: Long = Long.MAX_VALUE): Occurrence {
+fun Book.newOccurrence(e: Exercise, into: List<Occurrence> = emptyList(), skip: String? = null): Occurrence {
     val ordinal = into.count { it.exerciseId == e.id }
+    // Both adding and replacing use the same cutoff as the session's Last time column.
+    val before = if (skip == null) Long.MAX_VALUE else sessions.first { it.id == skip }.started
     val history = History(this, before, skip)
     val shape = history.latest(e.id, ordinal)?.sets
     return Occurrence(exerciseId = e.id, name = e.name, equipment = e.equipment, sets = if (shape == null) blankSets(e.equipment) else history.fill(e.id, ordinal, shape))
@@ -236,23 +291,90 @@ fun Book.started(w: Workout, now: Long = System.currentTimeMillis()): Book {
     val s = Session(templateId = w.id, name = w.name, started = now, exercises = w.exercises.map { o ->
         val ordinal = w.exercises.ordinal(o)
         val shape = previous?.exercises?.firstOrNull { it.id == o.id }?.sets?.takeIf { it.isNotEmpty() } ?: history.latest(o.exerciseId, ordinal)?.sets ?: o.sets
-        o.copy(sets = history.fill(o.exerciseId, ordinal, shape))
+        o.copy(sets = history.fill(o.exerciseId, ordinal, shape), comment = "")
     })
     return copy(sessions = sessions + s, activeId = s.id)
 }
 fun Book.again(s: Session): Book {
     require(activeId == null)
-    val fresh = s.copy(id = id(), started = System.currentTimeMillis(), ended = null, lastCompleted = null, exercises = s.exercises.map { it.copy(sets = it.sets.map { r -> r.copy(id = id(), done = false, previous = r.summary(), manualWeight = false, manualReps = false) }) })
+    val fresh = s.copy(id = id(), started = System.currentTimeMillis(), ended = null, lastCompleted = null, exercises = s.exercises.map { o ->
+        o.copy(comment = "", sets = o.sets.map { r -> r.copy(id = id(), done = false, previous = r.summary(), manualWeight = false, manualReps = false) })
+    })
     return copy(sessions = sessions + fresh, activeId = fresh.id)
 }
 fun Book.session(s: Session) = copy(sessions = sessions.map { if (it.id == s.id) s else it })
+
+/** The catalogue commits each tap. Keep the order from entry even when several rows are
+ * deselected and reselected out of order. New picks always follow the original rows. */
+internal class ExerciseSelection(val initial: List<Occurrence>) {
+    private val additions = mutableListOf<Occurrence>()
+
+    fun toggle(rows: List<Occurrence>, exercise: Exercise, create: () -> Occurrence): List<Occurrence> {
+        if (rows.any { it.exerciseId == exercise.id }) return rows.filterNot { it.exerciseId == exercise.id }
+        val order = initial + additions
+        val returning = order.filter { it.exerciseId == exercise.id }
+        return if (returning.isEmpty()) rows + create().also { additions.add(it) }
+            else insertOriginals(rows, returning, order)
+    }
+
+    fun removedFrom(session: Session): RemovedExercises? {
+        val present = session.exercises.mapTo(mutableSetOf()) { it.id }
+        val removed = initial.filter { o ->
+            o.id !in present && (o.comment.isNotBlank() || o.sets.any { it.done })
+        }
+        return if (removed.isEmpty()) null else RemovedExercises(session.id, removed, session.exercises.map { it.id })
+    }
+
+    private fun insertOriginals(current: List<Occurrence>, returning: List<Occurrence>, order: List<Occurrence> = initial): List<Occurrence> {
+        val existing = current.associateBy { it.id }
+        val restored = returning.associateBy { it.id }
+        val originalIds = order.mapTo(mutableSetOf()) { it.id }
+        return order.mapNotNull { existing[it.id] ?: restored[it.id] } + current.filterNot { it.id in originalIds }
+    }
+
+    inner class RemovedExercises(val sessionId: String, val removed: List<Occurrence>, private val exitOrder: List<String>) {
+        private fun eligible(book: Book): Session? {
+            val session = book.sessions.firstOrNull { it.id == sessionId } ?: return null
+            val rows = session.exercises
+            if (rows.any { row -> removed.any { it.exerciseId == row.exerciseId } }) return null
+            // Later additions and set/comment edits are independent. Never undo through a reorder.
+            if (rows.take(exitOrder.size).map { it.id } != exitOrder) return null
+            return session
+        }
+
+        fun available(book: Book) = eligible(book) != null
+        fun restore(book: Book): Book {
+            val session = eligible(book) ?: return book
+            return book.session(session.copy(exercises = insertOriginals(session.exercises, removed)))
+        }
+    }
+}
+
 fun Book.ended(now: Long = System.currentTimeMillis()) = copy(sessions = sessions.map { if (it.id == activeId) it.copy(ended = now) else it }, activeId = null)
+
+/** Undo only owns the removed session. If a workout started meanwhile, keep the cancelled one in History. */
+fun Book.restoreSession(removed: Session, original: Book, deletedAt: Long): Book {
+    if (sessions.any { it.id == removed.id }) return this
+    if (original.activeId != removed.id) return copy(sessions = sessions + removed)
+    val earlierIds = original.sessions.mapTo(mutableSetOf()) { it.id }
+    return if (activeId == null && sessions.all { it.id in earlierIds })
+        copy(sessions = sessions + removed, activeId = removed.id)
+    else copy(sessions = sessions + removed.copy(ended = deletedAt))
+}
+
 fun Occurrence.addSet() = copy(sets = sets + (sets.lastOrNull()?.copy(id = id(), done = false, previous = "", manualWeight = false, manualReps = false) ?: SetRow(weight = "", reps = "")))
 
 // ---- Records ---------------------------------------------------------------------------------
 
+/** A comment can explain why even the first set was skipped. Keep repeated blocks separate. */
+fun Book.exerciseHistory(exercise: String): List<Pair<Session, List<Occurrence>>> =
+    sessions.sortedByDescending { it.started }.mapNotNull { session ->
+        val blocks = session.exercises.filter { it.exerciseId == exercise && (it.comment.isNotBlank() || it.sets.any(SetRow::completed)) }
+        if (blocks.isEmpty()) null else session to blocks
+    }
+
 data class Record(val session: Session, val occurrence: Occurrence, val set: SetRow)
-fun Book.records(exercise: String): List<Record> = sessions.sortedByDescending { it.started }.flatMap { s -> s.exercises.filter { it.exerciseId == exercise }.flatMap { o -> o.sets.filter { it.done && it.valid() }.map { Record(s, o, it) } } }
+fun Book.records(exercise: String): List<Record> = sessions.sortedByDescending { it.started }.flatMap { s -> s.exercises.filter { it.exerciseId == exercise }.flatMap { o -> o.completed().map { Record(s, o, it) } } }
 data class Bests(val heaviest: Record?, val volume: Record?, val estimate: Record?)
 fun Book.bests(exercise: String): Bests {
     val r = records(exercise)
@@ -260,26 +382,3 @@ fun Book.bests(exercise: String): Bests {
 }
 /** Most reps ever completed at exactly this load: the number a reps PB at this weight has to beat. */
 fun Book.mostReps(exercise: String, load: Double?): Record? = if (load == null) null else records(exercise).filter { it.set.load() == load }.maxByOrNull { it.set.count()!! }
-
-object Codec {
-    private fun arr(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }
-    private fun set(r: SetRow) = JSONObject().put("id", r.id).put("weight", r.weight).put("reps", r.reps).put("done", r.done).put("previous", r.previous).put("manualWeight", r.manualWeight).put("manualReps", r.manualReps)
-    private fun set(j: JSONObject) = SetRow(j.getString("id"), j.getString("weight"), j.getString("reps"), j.optBoolean("done"), j.optString("previous"),
-        j.optBoolean("manualWeight", j.getString("weight").isNotBlank()), j.optBoolean("manualReps", j.getString("reps").isNotBlank()))
-    private fun occ(o: Occurrence) = JSONObject().put("id", o.id).put("exercise", o.exerciseId).put("name", o.name).put("equipment", o.equipment).put("sets", JSONArray(o.sets.map(::set))).put("group", o.group)
-    private fun occ(j: JSONObject) = Occurrence(j.getString("id"), j.getString("exercise"), j.getString("name"), j.getString("equipment"), arr(j.getJSONArray("sets")).map(::set), j.optString("group").takeIf { it.isNotEmpty() })
-    // Exercises saved before body parts existed take their classic's part, otherwise Other.
-    private val classicParts = classics().associate { it.id to it.part }
-    private fun exercise(j: JSONObject) = Exercise(j.getString("id"), j.getString("name"), j.getString("equipment"), j.optString("part").ifEmpty { classicParts[j.getString("id")] ?: "Other" })
-    fun encode(b: Book): String = JSONObject().put("version", 1).put("exercises", JSONArray(b.exercises.map { JSONObject().put("id", it.id).put("name", it.name).put("equipment", it.equipment).put("part", it.part) }))
-        .put("workouts", JSONArray(b.workouts.map { JSONObject().put("id", it.id).put("name", it.name).put("exercises", JSONArray(it.exercises.map(::occ))) }))
-        .put("sessions", JSONArray(b.sessions.map { JSONObject().put("id", it.id).put("template", it.templateId).put("name", it.name).put("started", it.started).put("ended", it.ended).put("last", it.lastCompleted).put("exercises", JSONArray(it.exercises.map(::occ))) }))
-        .put("active", b.activeId).put("rest", b.rest).toString()
-    fun decode(raw: String): Book {
-        val j = JSONObject(raw); require(j.getInt("version") == 1)
-        return Book(arr(j.getJSONArray("exercises")).map(::exercise),
-            arr(j.getJSONArray("workouts")).map { Workout(it.getString("id"), it.getString("name"), arr(it.getJSONArray("exercises")).map(::occ)) },
-            arr(j.getJSONArray("sessions")).map { Session(it.getString("id"), it.optString("template").takeIf { s -> s.isNotEmpty() }, it.getString("name"), it.getLong("started"), if (it.has("ended")) it.getLong("ended") else null, arr(it.getJSONArray("exercises")).map(::occ), if (it.has("last")) it.getLong("last") else null) },
-            j.optString("active").takeIf { it.isNotEmpty() }, j.optBoolean("rest", true))
-    }
-}
